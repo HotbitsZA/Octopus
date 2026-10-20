@@ -1,0 +1,250 @@
+# Octopus (cross-platform)
+
+A portable rewrite of the Octopus football-match predictor.
+
+The original project was a Windows service built against a private, missing
+Gaussian-Naive-Bayes header with hard-coded `C:\Users\...` include paths. This
+version:
+
+* builds on **macOS and Linux** with **CMake** (no Windows APIs, no service code);
+* trains and predicts with **dlib** (multiclass linear SVM);
+* uses the agreed 7-field feature format end to end;
+* ships a small **JSON HTTP server** as an optional extra.
+
+---
+
+## The feature format
+
+Every fixture is exactly seven numbers, in this order:
+
+| # | field        | meaning                          |
+|---|--------------|----------------------------------|
+| 0 | `homeTeam`   | home team id                     |
+| 1 | `homePos`    | home team league position        |
+| 2 | `homeOdds`   | home win decimal odds            |
+| 3 | `drawOdds`   | draw decimal odds                |
+| 4 | `awayOdds`   | away win decimal odds            |
+| 5 | `awayPos`    | away team league position        |
+| 6 | `awayTeam`   | away team id                     |
+
+A **training sample** appends the actual outcome: `1` = home win, `2` = draw,
+`3` = away win (the same convention the original used).
+
+On disk that is one record per line; `#` comments and blank lines are ignored.
+The delimiter is auto-detected (comma, semicolon, tab, else whitespace), so
+fields may contain spaces:
+
+```
+# fixture: homeTeam,homePos,homeOdds,drawOdds,awayOdds,awayPos,awayTeam
+1,3,1.50,4.00,8.00,10,2
+
+# sample adds the result
+1,3,1.50,4.00,8.00,10,2,1
+```
+
+Team fields may be numeric ids (canonical) **or** names, if you pass a team map
+(`--teams FILE`, lines of `Name,Id`).
+
+### Bundled team maps
+
+Extracted from the original `Octopus/Octopus/*Fix.h` enums (via
+`tools/extract_team_maps.py`), keeping the identifiers exactly as they appear in
+the old fixture data:
+
+| file | league | teams |
+|------|--------|-------|
+| `data/LaLiga_teams.csv`    | LaLiga     | 27 |
+| `data/SeriaA_teams.csv`    | SeriaA     | 27 |
+| `data/EPL_teams.csv`       | EPL        | 29 |
+| `data/Bundesliga_teams.csv`| Bundesliga | 22 |
+| `data/Ligue1_teams.csv`    | Ligue1     | 26 |
+
+Regenerate at any time (e.g. after the headers change):
+
+```sh
+python3 tools/extract_team_maps.py
+```
+
+### Bundled training data
+
+The legacy per-league `*Fix.dat` (fixtures) / `*Res.dat` (results) pairs were
+folded into one row-per-match training file per league. Add new matches to these
+files as they are played — they are the canonical training data going forward.
+
+| file | rows |
+|------|------|
+| `data/LaLiga_train.csv`    | 1494 |
+| `data/SeriaA_train.csv`    | 1526 |
+| `data/EPL_train.csv`       | 1433 |
+| `data/Bundesliga_train.csv`| 1231 |
+| `data/Ligue1_train.csv`    | 1161 |
+
+Team ids are numeric and match the bundled team maps (same enum numbering). To
+re-run the migration from the original `.dat` files:
+
+```sh
+python3 tools/build_train_csv.py
+```
+
+The tool first verifies that each fixture file has exactly as many records as its
+results file, and aborts without writing if anything is off.
+
+## How it works
+
+* `octopus_core` loads records (`DataLoader`), standardises the seven features
+  (mean / std-dev fitted on the training set) and trains a **dlib
+  `svm_multiclass_linear_trainer`**. Decision values are turned into
+  probabilities with a softmax, so the tool can report confidence and emit an
+  optional two-way hedge (`12` / `13` / `23`) when the top two classes are too
+  close to separate.
+* The standardiser and SVM are serialised together into a single model file, so
+  prediction only needs that file.
+* This replaces the original random-search "bias hill-climb": any hedging is now
+  driven purely by the model's own probabilities.
+
+## Build
+
+Requirements: CMake ≥ 3.16, a C++17 compiler, and a dlib source tree.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+```
+
+By default CMake looks for dlib at
+`../Repository/OpenSource/dlib/19.24`. Point it elsewhere if needed:
+
+```sh
+cmake -S . -B build -DOCTOPUS_DLIB_DIR=/path/to/dlib
+```
+
+Targets:
+
+* `octopus` – the command line tool
+* `octopus-server` – the HTTP server (only built when the vendored
+  simple-web-server / asio / rapidjson trees are present; disable with
+  `-DOCTOPUS_BUILD_SERVER=OFF`)
+* `octopus_tests` – unit tests (`ctest --test-dir build`)
+
+### dlib note
+
+dlib 19.24 trips a newer-Clang diagnostic in `find_max_global.h`. The build
+silences that single warning (`-Wno-missing-template-arg-list-after-template-kw`,
+Clang only). Nothing in dlib is modified.
+
+## CLI usage
+
+```sh
+# Generate a synthetic but learnable sample dataset
+python3 tools/generate_sample_data.py
+
+# Train (optionally report a held-out score)
+./build/octopus train --data data/sample_train.csv --model octopus.model --holdout 0.2
+
+# Evaluate a saved model
+./build/octopus evaluate --model octopus.model --data data/sample_test.csv
+
+# Predict; --hedge emits a 2-way pick when the top two classes are close
+./build/octopus predict --model octopus.model --fixtures data/sample_predict.csv --hedge 0.1
+./build/octopus predict --model octopus.model --fixtures data/sample_predict.csv --json
+```
+
+Run `./build/octopus help` for all options. Useful training knobs: `--c`,
+`--epsilon`, `--max-iter`, `--threads`, `--holdout`, `--seed`.
+
+## Adding fixtures by name
+
+`octopus add` resolves team **names** to ids for you, so you never have to look
+up numbers. It also swallows the C++ initialiser style you may already have:
+
+```
+const std::vector<std::vector<double>> LaLigaNewFix {
+    {LEVANTE,14,0.83,2.80,3.20,12,CADIZ},
+
+    {CELTA_VIGO,8,2.25,2.75,1.10,6,REAL_BETIS},
+    {REAL_MADRID,2,0.45,3.75,5.50,7,VILLAREAL},
+};
+```
+
+Blank lines, `//` comments and the braces/trailing commas are ignored. A record
+is **7 fields** (an upcoming fixture) or **8 fields** (7 + the result 1/2/3).
+Names are matched forgivingly: `REAL_MADRID`, `Real Madrid` and `real madrid`
+all work.
+
+```sh
+# Preview what would happen (writes nothing)
+./build/octopus add --league LaLiga --fixtures new_fix.txt --dry-run
+
+# Upcoming fixtures (no result) -> resolved numeric file for `predict`
+./build/octopus add --league LaLiga --fixtures new_fix.txt
+./build/octopus predict --model laliga.model --fixtures data/LaLiga_predict.csv
+
+# Completed match(es) with a result -> appended to the league training file
+./build/octopus add --league LaLiga --fixtures played.txt      # rows end in ,1 / ,2 / ,3
+./build/octopus add --league LaLiga --fixtures today.txt --result 1   # force the label
+```
+
+With `--league NAME`, the files are taken from `--data-dir` (default `data`):
+`<NAME>_teams.csv`, `<NAME>_train.csv` and `<NAME>_predict.csv`. `--league` is
+forgiving too (`laliga`, `La Liga`, `Serie A`, `Ligue 1`, ... all resolve). Use
+`--teams FILE`, `--data FILE` and `--out FILE` instead if you keep data
+elsewhere. Input can also come from stdin (`--fixtures -`).
+
+## HTTP server
+
+```sh
+./build/octopus-server --model /abs/path/octopus.model --port 9001 \
+                      --train-file data/feedback.csv --hedge 0.1
+```
+
+| method | path                      | body / notes |
+|--------|---------------------------|--------------|
+| GET    | `/health`                 | liveness |
+| GET    | `/models`                 | loaded model names |
+| POST   | `/predict?league=NAME`    | `{"fixtures": [[7 numbers], ...]}` or `{"fixtures":[{...named fields...}]}` |
+| PUT    | `/fixtures`               | `{"samples":[{"fixture":[7 numbers],"result":1}, ...]}` appends to `--train-file` |
+
+Multiple models can be registered with repeated `--model NAME=FILE`; requests
+pick one with `?league=NAME` (falling back to the default). Rows appended via
+`PUT /fixtures` use the exact training CSV format, so retraining is just
+`octopus train --data <that file>`.
+
+Example:
+
+```sh
+curl -s -X POST localhost:9001/predict \
+     -d '{"fixtures":[[1,3,1.50,4.00,8.00,10,2]]}'
+```
+
+## Layout
+
+```
+CMakeLists.txt
+include/octopus/   Types, TeamMap, DataLoader, FixtureIO, Model, Predictor, Json, Log, StringUtil
+src/               library sources, CLI (main.cpp), server (server_main.cpp)
+tests/             test_core.cpp (plain asserts, wired into CTest)
+tools/             generate_sample_data.py, extract_team_maps.py, build_train_csv.py
+data/              sample data, per-league team maps, per-league *_train.csv
+```
+
+The CLI subcommands are `train`, `predict`, `evaluate`, `add` (author fixtures by
+name) plus `help` / `version`.
+
+## Accuracy expectations
+
+On the bundled synthetic data the linear model reaches roughly 53% — which is
+near the ceiling for that generator, since outcomes are sampled from
+probabilities the features only partly determine (draws in particular are rarely
+the arg-max). Real performance depends entirely on the data you feed it; the
+pipeline is what this refactor delivers.
+
+## Migration note
+
+The legacy `.dat` files already stored fixtures/teams as numeric ids, using the
+same numbering as the `*Fix.h` enums, so no remapping is needed. Their
+`<League>Fix.dat` + `<League>Res.dat` pairs have been folded into the per-league
+`data/*_train.csv` files (see `tools/build_train_csv.py`), which are now the
+canonical training data. Team-name support via `--teams` remains available if you
+ever want to author fixtures by name — and `octopus add --league NAME` is the
+easy way to append new matches or emit prediction input without looking up ids.
+See "Adding fixtures by name" above.

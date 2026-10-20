@@ -1,0 +1,7 @@
+build/
+*.model
+octopus.model
+data/feedback.csv
+*.o
+*.a
+.DS_Store

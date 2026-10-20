@@ -1,0 +1,95 @@
+#pragma once
+
+/**
+  Octopus - cross-platform football match prediction.
+
+  Core shared types.
+
+  A fixture is represented by exactly seven numeric features, in this order:
+
+      [ home team id,
+        home league position,
+        home odds,
+        draw odds,
+        away odds,
+        away position,
+        away team id ]
+
+  A training sample is that vector plus the actual outcome (1 = home, 2 = draw,
+  3 = away).
+*/
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace octopus
+{
+  /// Number of features per fixture. Kept explicit because the model, the data
+  /// loader and the HTTP layer all have to agree on it.
+  constexpr std::size_t kFeatureCount = 7;
+
+  /// Named indices into the feature vector. Use these instead of magic numbers.
+  enum FeatureIndex : std::size_t
+  {
+    kHomeTeam = 0,
+    kHomePosition = 1,
+    kHomeOdds = 2,
+    kDrawOdds = 3,
+    kAwayOdds = 4,
+    kAwayPosition = 5,
+    kAwayTeam = 6
+  };
+
+  /// Outcome codes. These deliberately match the original Octopus convention
+  /// (1/2/3 rather than 0/1/2) and double as the model's class labels.
+  enum class Outcome : uint8_t
+  {
+    Home = 1,
+    Draw = 2,
+    Away = 3
+  };
+
+  /// A single fixture's feature vector.
+  using FeatureVector = std::array<double, kFeatureCount>;
+
+  /// A labelled training sample (features + actual result).
+  struct Sample
+  {
+    FeatureVector features{};
+    uint8_t result = 0; ///< 1, 2 or 3
+  };
+
+  /// True when the value is a valid outcome code.
+  inline bool isOutcome(uint8_t v)
+  {
+    return v == (uint8_t)Outcome::Home || v == (uint8_t)Outcome::Draw || v == (uint8_t)Outcome::Away;
+  }
+
+  /// The leagues the tool knows about. Extend this (and the name tables) to add
+  /// more competitions - the rest of the pipeline is league agnostic.
+  enum class League : uint8_t
+  {
+    LaLiga = 0,
+    SeriaA,
+    EPL,
+    Bundesliga,
+    Ligue1,
+    Jupiler,
+    Eredivisie,
+    Primeira,
+    Count
+  };
+
+  /// Canonical (file/JSON friendly) name of a league, e.g. "LaLiga".
+  const char *leagueName(League league);
+
+  /// Parse a league from its name. Forgiving about case and separators, so
+  /// "LaLiga", "La Liga" and "laliga" all resolve. Returns false if unknown.
+  bool leagueFromName(const std::string &name, League &out);
+
+  /// All leagues in enum order (excludes the sentinel).
+  std::vector<League> allLeagues();
+} // namespace octopus

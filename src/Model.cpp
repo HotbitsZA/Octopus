@@ -1,0 +1,223 @@
+#include "octopus/Model.h"
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <stdexcept>
+
+#include <dlib/serialize.h>
+
+#include "octopus/Log.h"
+
+namespace octopus
+{
+  namespace
+  {
+    // File header so we can detect obviously wrong files early.
+    constexpr uint32_t kMagic = 0x4F435450u; // "OCTP"
+    constexpr uint32_t kVersion = 1u;
+
+    // Below this standard deviation a feature is treated as constant and left
+    // unscaled, which avoids dividing by ~0.
+    constexpr double kMinStdDev = 1e-8;
+  } // namespace
+
+  void Model::fitNormalizer(const std::vector<Sample> &samples)
+  {
+    m_mean.set_size(kFeatureCount);
+    m_invStd.set_size(kFeatureCount);
+
+    for (std::size_t j = 0; j < kFeatureCount; ++j)
+    {
+      double sum = 0.0;
+      for (const auto &s : samples)
+        sum += s.features[j];
+      const double mean = sum / (double)samples.size();
+
+      double var = 0.0;
+      for (const auto &s : samples)
+      {
+        const double d = s.features[j] - mean;
+        var += d * d;
+      }
+      var /= (samples.size() > 1) ? (double)(samples.size() - 1) : 1.0;
+
+      double sd = std::sqrt(std::max(var, 0.0));
+      if (sd < kMinStdDev)
+        sd = 1.0;
+
+      m_mean(j) = mean;
+      m_invStd(j) = 1.0 / sd;
+    }
+  }
+
+  Model::sample_type Model::toSample(const FeatureVector &features) const
+  {
+    if (m_mean.size() != (long)kFeatureCount || m_invStd.size() != (long)kFeatureCount)
+      throw std::runtime_error("Model: normaliser is not initialised");
+
+    sample_type x(kFeatureCount);
+    for (std::size_t j = 0; j < kFeatureCount; ++j)
+      x(j) = (features[j] - m_mean(j)) * m_invStd(j);
+    return x;
+  }
+
+  void Model::train(const std::vector<Sample> &samples, const TrainParams &params)
+  {
+    if (samples.size() < 2)
+      throw std::runtime_error("Model::train: need at least two samples");
+
+    std::vector<sample_type> xs;
+    std::vector<unsigned long> ys;
+    xs.reserve(samples.size());
+    ys.reserve(samples.size());
+
+    fitNormalizer(samples);
+
+    for (const auto &s : samples)
+    {
+      if (!isOutcome(s.result))
+        throw std::runtime_error("Model::train: sample has invalid result code");
+      xs.push_back(toSample(s.features));
+      ys.push_back((unsigned long)s.result);
+    }
+
+    // dlib requires at least two distinct classes to train.
+    unsigned long minLabel = *std::min_element(ys.begin(), ys.end());
+    unsigned long maxLabel = *std::max_element(ys.begin(), ys.end());
+    if (minLabel == maxLabel)
+      throw std::runtime_error("Model::train: training set contains only one class");
+
+    trainer_type trainer;
+    trainer.set_c(params.c);
+    trainer.set_epsilon(params.epsilon);
+    trainer.set_max_iterations(params.maxIterations);
+    trainer.set_num_threads(std::max(1UL, params.numThreads));
+    if (params.verbose)
+      trainer.be_verbose();
+
+    log::debug("Model::train: training on " + std::to_string(xs.size()) + " samples");
+    m_df = trainer.train(xs, ys);
+    m_trained = true;
+    log::info("Model::train: trained (" + std::to_string(m_df.number_of_classes()) + " classes)");
+  }
+
+  std::array<double, 4> Model::probabilities(const sample_type &x) const
+  {
+    std::array<double, 4> probs{};
+
+    const auto &labels = m_df.labels;
+    if (labels.empty())
+      return probs;
+
+    std::vector<double> scores(labels.size(), 0.0);
+    double maxScore = -std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < labels.size(); ++i)
+    {
+      scores[i] = dlib::dot(dlib::rowm(m_df.weights, (unsigned long)i), x) - m_df.b((unsigned long)i);
+      maxScore = std::max(maxScore, scores[i]);
+    }
+
+    double sum = 0.0;
+    for (std::size_t i = 0; i < labels.size(); ++i)
+    {
+      scores[i] = std::exp(scores[i] - maxScore);
+      sum += scores[i];
+    }
+    if (sum <= 0.0)
+      sum = 1.0;
+
+    for (std::size_t i = 0; i < labels.size(); ++i)
+    {
+      const unsigned long label = (unsigned long)labels[i];
+      if (label >= 1 && label <= 3)
+        probs[label] = scores[i] / sum;
+    }
+    return probs;
+  }
+
+  Prediction Model::predict(const FeatureVector &features) const
+  {
+    if (!m_trained)
+      throw std::runtime_error("Model::predict: model has not been trained or loaded");
+
+    const sample_type x = toSample(features);
+    Prediction p;
+    p.probs = probabilities(x);
+
+    uint8_t best = 0;
+    double bestVal = -std::numeric_limits<double>::infinity();
+    for (uint8_t k = 1; k <= 3; ++k)
+    {
+      if (p.probs[k] > bestVal)
+      {
+        bestVal = p.probs[k];
+        best = k;
+      }
+    }
+    p.result = best;
+    return p;
+  }
+
+  void Model::save(const std::string &path) const
+  {
+    if (!m_trained)
+      throw std::runtime_error("Model::save: model has not been trained");
+
+    std::ofstream out(path, std::ios::binary);
+    if (!out)
+      throw std::runtime_error("Model::save: cannot open '" + path + "' for writing");
+
+    try
+    {
+      dlib::serialize(out) << kMagic << kVersion << m_mean << m_invStd << m_df;
+    }
+    catch (const std::exception &ex)
+    {
+      throw std::runtime_error(std::string("Model::save: serialization failed: ") + ex.what());
+    }
+  }
+
+  Model Model::load(const std::string &path)
+  {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+      throw std::runtime_error("Model::load: cannot open '" + path + "'");
+
+    Model model;
+    uint32_t magic = 0;
+    uint32_t version = 0;
+    try
+    {
+      dlib::deserialize(in) >> magic >> version >> model.m_mean >> model.m_invStd >> model.m_df;
+    }
+    catch (const std::exception &ex)
+    {
+      throw std::runtime_error(std::string("Model::load: '") + path + "' is not a valid model: " + ex.what());
+    }
+
+    if (magic != kMagic)
+      throw std::runtime_error("Model::load: '" + path + "' has a bad magic number");
+    if (version != kVersion)
+      throw std::runtime_error("Model::load: '" + path + "' has unsupported version " + std::to_string(version));
+
+    model.m_trained = true;
+    return model;
+  }
+
+  EvalResult evaluate(const Model &model, const std::vector<Sample> &samples)
+  {
+    EvalResult r;
+    r.total = samples.size();
+    for (const auto &s : samples)
+    {
+      const Prediction p = model.predict(s.features);
+      if (p.result == s.result)
+        ++r.correct;
+      if (s.result >= 1 && s.result <= 3 && p.result >= 1 && p.result <= 3)
+        r.confusion[s.result][p.result]++;
+    }
+    return r;
+  }
+} // namespace octopus
