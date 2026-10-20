@@ -286,6 +286,18 @@ namespace
       results.push_back(predictor.predict(f));
 
     std::ostringstream out;
+
+    // When a team map is available, label each row with the team names so the
+    // results are readable without counting lines.
+    const bool showTeams = (mapPtr != nullptr);
+    auto nameOf = [&](int id) -> std::string
+    {
+      std::string name;
+      if (mapPtr != nullptr && mapPtr->tryName(id, name))
+        return name;
+      return std::to_string(id);
+    };
+
     if (opts.has("json"))
     {
       out << "{\n";
@@ -294,8 +306,13 @@ namespace
       for (std::size_t i = 0; i < results.size(); ++i)
       {
         const auto &r = results[i];
-        out << "    {\"index\": " << i
-            << ", \"result\": " << (int)r.primary
+        out << "    {\"index\": " << i;
+        if (showTeams)
+        {
+          out << ", \"home\": " << octopus::json::str(nameOf((int)fixtures[i][octopus::kHomeTeam]))
+              << ", \"away\": " << octopus::json::str(nameOf((int)fixtures[i][octopus::kAwayTeam]));
+        }
+        out << ", \"result\": " << (int)r.primary
             << ", \"probabilities\": {\"1\": " << octopus::json::number(r.probs[1])
             << ", \"2\": " << octopus::json::number(r.probs[2])
             << ", \"3\": " << octopus::json::number(r.probs[3]) << "}";
@@ -308,13 +325,20 @@ namespace
     }
     else
     {
-      out << std::left << std::setw(5) << "idx" << std::setw(8) << "result"
+      out << std::left << std::setw(5) << "idx";
+      if (showTeams)
+        out << std::setw(20) << "home" << std::setw(20) << "away";
+      out << std::setw(8) << "result"
           << std::setw(8) << "p(1)" << std::setw(8) << "p(2)" << std::setw(8) << "p(3)"
           << "hedge\n";
       for (std::size_t i = 0; i < results.size(); ++i)
       {
         const auto &r = results[i];
-        out << std::left << std::setw(5) << i << std::setw(8) << (int)r.primary
+        out << std::left << std::setw(5) << i;
+        if (showTeams)
+          out << std::setw(20) << nameOf((int)fixtures[i][octopus::kHomeTeam])
+              << std::setw(20) << nameOf((int)fixtures[i][octopus::kAwayTeam]);
+        out << std::setw(8) << (int)r.primary
             << std::fixed << std::setprecision(3)
             << std::setw(8) << r.probs[1] << std::setw(8) << r.probs[2] << std::setw(8) << r.probs[3]
             << r.hedge << "\n";

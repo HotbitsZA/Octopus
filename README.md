@@ -147,6 +147,10 @@ python3 tools/generate_sample_data.py
 # Predict; --hedge emits a 2-way pick when the top two classes are close
 ./build/octopus predict --model octopus.model --fixtures data/sample_predict.csv --hedge 0.1
 ./build/octopus predict --model octopus.model --fixtures data/sample_predict.csv --json
+
+# Add --teams to label the table with home/away names
+./build/octopus predict --model octopus.model --fixtures data/sample_predict.csv \
+                        --teams data/teams_sample.csv
 ```
 
 Run `./build/octopus help` for all options. Useful training knobs: `--c`,
@@ -177,11 +181,31 @@ all work.
 
 # Upcoming fixtures (no result) -> resolved numeric file for `predict`
 ./build/octopus add --league LaLiga --fixtures new_fix.txt
-./build/octopus predict --model laliga.model --fixtures data/LaLiga_predict.csv
+./build/octopus predict --model laliga.model --fixtures data/LaLiga_predict.csv \
+                        --teams data/LaLiga_teams.csv
 
 # Completed match(es) with a result -> appended to the league training file
 ./build/octopus add --league LaLiga --fixtures played.txt      # rows end in ,1 / ,2 / ,3
 ./build/octopus add --league LaLiga --fixtures today.txt --result 1   # force the label
+```
+
+Passing `--teams` to `predict` labels each row with the home/away team names
+(otherwise the table is index-only):
+
+```
+idx  home                away                result  p(1)    p(2)    p(3)    hedge
+0    LAZIO               TORINO              1       0.376   0.323   0.301
+6    NAPOLI              VERONA              1       0.575   0.203   0.222
+7    BOLOGNA             JUVENTUS            3       0.235   0.211   0.554
+```
+
+Complete recipe for a fresh league:
+
+```sh
+./build/octopus train  --data data/SeriaA_train.csv --model SeriaA.model --holdout 0.2
+./build/octopus add    --league SeriaA --fixtures new_fix.txt      # -> data/SeriaA_predict.csv
+./build/octopus predict --model SeriaA.model --fixtures data/SeriaA_predict.csv \
+                        --teams data/SeriaA_teams.csv
 ```
 
 With `--league NAME`, the files are taken from `--data-dir` (default `data`):
