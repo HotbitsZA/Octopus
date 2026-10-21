@@ -66,6 +66,7 @@ add_library(octopus_core STATIC
   src/FixtureIO.cpp
   src/Model.cpp
   src/Predictor.cpp
+  src/Tuner.cpp
   src/Json.cpp)
 
 target_include_directories(octopus_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

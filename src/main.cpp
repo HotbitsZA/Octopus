@@ -33,6 +33,7 @@
 #include "octopus/Predictor.h"
 #include "octopus/StringUtil.h"
 #include "octopus/TeamMap.h"
+#include "octopus/Tuner.h"
 #include "octopus/Types.h"
 
 namespace
@@ -79,7 +80,8 @@ namespace
     }
   };
 
-  const std::set<std::string> kBooleanFlags = {"json", "verbose", "quiet", "help", "version", "dry-run"};
+  const std::set<std::string> kBooleanFlags = {"json", "verbose", "quiet", "help", "version", "dry-run",
+                                               "no-final-train"};
 
   Options parseOptions(int argc, char **argv, int start)
   {
@@ -128,6 +130,7 @@ namespace
                                            "\n"
                                            "USAGE:\n"
                                            "  octopus train    --data FILE [--model FILE] [options]\n"
+                                           "  octopus tune     --data FILE [--model FILE] [options]\n"
                                            "  octopus predict  --model FILE --fixtures FILE [options]\n"
                                            "  octopus evaluate --model FILE --data FILE [options]\n"
                                            "  octopus add      (--league NAME | --teams FILE) [options]\n"
@@ -146,6 +149,21 @@ namespace
                                            "  --threads N      training threads (default: 4)\n"
                                            "  --holdout F      fraction held out for evaluation, e.g. 0.2\n"
                                            "  --seed N         RNG seed for the holdout split (default: 1234)\n"
+                                           "\n"
+                                           "TUNE OPTIONS (cross-validate C and epsilon, then train the final model):\n"
+                                           "  --data FILE      labelled training CSV (or use --league)\n"
+                                           "  --model FILE     where to save the model trained with the best params\n"
+                                           "  --league NAME    shortcut for <data-dir>/<NAME>_train.csv, _teams.csv and .model\n"
+                                           "  --folds N        cross-validation folds (default: 3)\n"
+                                           "  --max-calls N    hyper-parameter evaluations, incl. the default (default: 50)\n"
+                                           "  --tuning-samples N  cap rows used while searching (default: 5000, 0 = all)\n"
+                                           "  --c-range MIN:MAX       manual C range (default: derived from the data)\n"
+                                           "  --epsilon-range MIN:MAX manual tolerance range (default: derived from the data)\n"
+                                           "  --max-iter N     iteration budget per candidate (default: 10000)\n"
+                                           "  --threads N      threads per candidate (default: 1; >1 makes scores jittery)\n"
+                                           "  --seed N         RNG seed for subsampling and folds (default: 1234)\n"
+                                           "  --no-final-train report the best params only, save nothing\n"
+                                           "  --json           emit JSON instead of a human-readable report\n"
                                            "\n"
                                            "PREDICT OPTIONS:\n"
                                            "  --fixtures FILE  input fixtures (7 numeric fields per line)\n"
@@ -256,6 +274,197 @@ namespace
 
     model.save(modelPath);
     octopus::log::info("train: saved model to " + modelPath);
+    return 0;
+  }
+
+  /// Parse a "MIN:MAX" option value.
+  void parseRange(const std::string &text, double &lo, double &hi, const std::string &option)
+  {
+    const auto colon = text.find(':');
+    if (colon == std::string::npos)
+      throw std::runtime_error("option --" + option + " expects MIN:MAX, got '" + text + "'");
+
+    double a = 0.0;
+    double b = 0.0;
+    if (!octopus::strutil::parseNumber(text.substr(0, colon), a) ||
+        !octopus::strutil::parseNumber(text.substr(colon + 1), b))
+      throw std::runtime_error("option --" + option + " expects MIN:MAX, got '" + text + "'");
+    if (!(a > 0.0) || !(b > a))
+      throw std::runtime_error("option --" + option + " expects 0 < MIN < MAX, got '" + text + "'");
+
+    lo = a;
+    hi = b;
+  }
+
+  int commandTune(const Options &opts)
+  {
+    std::string dataPath = opts.value("data");
+    std::string teamsPath = opts.value("teams");
+    std::string modelPath = opts.value("model");
+    const std::string dataDir = opts.value("data-dir", "data");
+
+    if (opts.has("league"))
+    {
+      octopus::League league{};
+      if (!octopus::leagueFromName(opts.value("league"), league))
+      {
+        octopus::log::error("tune: unknown league '" + opts.value("league") + "'");
+        return 2;
+      }
+      const std::string stem = dataDir + "/" + octopus::leagueName(league);
+      if (dataPath.empty())
+        dataPath = stem + "_train.csv";
+      if (teamsPath.empty())
+        teamsPath = stem + "_teams.csv";
+      if (modelPath.empty())
+        modelPath = stem + ".model";
+    }
+
+    if (dataPath.empty())
+    {
+      octopus::log::error("tune: --data FILE (or --league NAME) is required");
+      return 2;
+    }
+    if (modelPath.empty())
+      modelPath = "octopus.model";
+
+    octopus::TeamMap teamMap;
+    const octopus::TeamMap *mapPtr = nullptr;
+    if (!teamsPath.empty())
+    {
+      teamMap = octopus::TeamMap::load(teamsPath);
+      mapPtr = &teamMap;
+      octopus::log::info("tune: loaded " + std::to_string(teamMap.size()) + " team mappings");
+    }
+
+    const std::vector<octopus::Sample> samples = octopus::loadSamples(dataPath, mapPtr);
+    octopus::log::info("tune: loaded " + std::to_string(samples.size()) + " samples from " + dataPath);
+    if (samples.empty())
+    {
+      octopus::log::error("tune: no samples loaded");
+      return 1;
+    }
+
+    octopus::TuneParams tp;
+    tp.folds = opts.integer("folds", tp.folds);
+    tp.maxCalls = opts.integer("max-calls", tp.maxCalls);
+    tp.maxSamples = (std::size_t)std::max(0L, opts.integer("tuning-samples", (long)tp.maxSamples));
+    tp.seed = (uint32_t)std::max(0L, opts.integer("seed", (long)tp.seed));
+    tp.maxIterations = (unsigned long)std::max(1L, opts.integer("max-iter", (long)tp.maxIterations));
+    tp.numThreads = (unsigned long)std::max(1L, opts.integer("threads", (long)tp.numThreads));
+    tp.verbose = opts.has("verbose");
+
+    if (opts.has("c-range"))
+    {
+      tp.autoCRange = false;
+      parseRange(opts.value("c-range"), tp.cMin, tp.cMax, "c-range");
+    }
+    if (opts.has("epsilon-range"))
+    {
+      tp.autoEpsilonRange = false;
+      parseRange(opts.value("epsilon-range"), tp.epsilonMin, tp.epsilonMax, "epsilon-range");
+    }
+
+    const bool jsonOut = opts.has("json");
+    octopus::TuneProgress progress;
+    if (!jsonOut)
+    {
+      progress = [](const octopus::TuneResult &best, const octopus::TrainParams &candidate,
+                    std::size_t evaluation)
+      {
+        std::cerr << "  [" << evaluation << "] C=" << std::defaultfloat << std::setprecision(4)
+                  << candidate.c << " epsilon=" << candidate.epsilon
+                  << "  best cv accuracy " << std::fixed << std::setprecision(2)
+                  << (best.cvAccuracy * 100.0) << "%\n";
+      };
+    }
+
+    const octopus::TuneResult result = octopus::tune(samples, tp, progress);
+
+    bool trained = false;
+    octopus::EvalResult finalEval;
+    if (!opts.has("no-final-train"))
+    {
+      octopus::Model model;
+      model.train(samples, result.best);
+      finalEval = octopus::evaluate(model, samples);
+      model.save(modelPath);
+      trained = true;
+      octopus::log::info("tune: trained final model and saved to " + modelPath);
+    }
+
+    auto describeRange = [](double lo, double hi, bool automatic)
+    {
+      std::ostringstream s;
+      s << std::defaultfloat << std::setprecision(4) << "[" << lo << ", " << hi << "]"
+        << (automatic ? " (auto)" : " (manual)");
+      return s.str();
+    };
+
+    std::ostringstream out;
+    if (jsonOut)
+    {
+      out << "{\n";
+      out << "  \"data\": " << octopus::json::str(dataPath) << ",\n";
+      out << "  \"samples\": " << result.samples << ",\n";
+      out << "  \"tuning_samples\": " << result.tuningSamples << ",\n";
+      out << "  \"folds\": " << result.folds << ",\n";
+      out << "  \"evaluations\": " << result.evaluations << ",\n";
+      out << "  \"best\": {\"c\": " << octopus::json::number(result.best.c)
+          << ", \"epsilon\": " << octopus::json::number(result.best.epsilon)
+          << ", \"cv_accuracy\": " << octopus::json::number(result.cvAccuracy)
+          << ", \"cv_log_loss\": " << octopus::json::number(result.cvLogLoss) << "},\n";
+      out << "  \"ranges\": {\n";
+      out << "    \"c\": {\"min\": " << octopus::json::number(result.cMin)
+          << ", \"max\": " << octopus::json::number(result.cMax)
+          << ", \"auto\": " << (result.cRangeAuto ? "true" : "false") << "},\n";
+      out << "    \"epsilon\": {\"min\": " << octopus::json::number(result.epsilonMin)
+          << ", \"max\": " << octopus::json::number(result.epsilonMax)
+          << ", \"auto\": " << (result.epsilonRangeAuto ? "true" : "false") << "}\n";
+      out << "  }";
+      if (trained)
+      {
+        out << ",\n  \"final\": {\"model\": " << octopus::json::str(modelPath)
+            << ", \"train_accuracy\": " << octopus::json::number(finalEval.accuracy()) << "}\n";
+      }
+      else
+      {
+        out << "\n";
+      }
+      out << "}\n";
+    }
+    else
+    {
+      out << "tuning: " << dataPath << "\n";
+      out << "  samples " << result.samples;
+      if (result.tuningSamples != result.samples)
+        out << " (tuning on " << result.tuningSamples << ")";
+      out << ", " << result.folds << " folds, " << result.evaluations << " evaluations\n";
+      out << "  C range       " << describeRange(result.cMin, result.cMax, result.cRangeAuto) << "\n";
+      out << "  epsilon range " << describeRange(result.epsilonMin, result.epsilonMax, result.epsilonRangeAuto)
+          << "\n";
+      out << "best hyper-parameters:\n";
+      out << "  C       = " << std::defaultfloat << std::setprecision(6) << result.best.c << "\n";
+      out << "  epsilon = " << result.best.epsilon << "\n";
+      out << "  cv accuracy = " << std::fixed << std::setprecision(2)
+          << (result.cvAccuracy * 100.0) << "%\n";
+      out << "  cv log loss = " << std::setprecision(4) << result.cvLogLoss << "\n";
+      if (trained)
+      {
+        out << "final model: " << modelPath << "\n";
+        out << "  train accuracy = " << std::fixed << std::setprecision(2)
+            << (finalEval.accuracy() * 100.0) << "% (" << finalEval.correct << "/"
+            << finalEval.total << ")\n";
+      }
+      else
+      {
+        out << "no final model written (--no-final-train); pass these to 'octopus train':\n";
+        out << "  --c " << std::defaultfloat << std::setprecision(6) << result.best.c
+            << " --epsilon " << result.best.epsilon << "\n";
+      }
+    }
+
+    std::cout << out.str();
     return 0;
   }
 
@@ -578,6 +787,8 @@ int main(int argc, char **argv)
 
     if (command == "train")
       return commandTrain(opts);
+    if (command == "tune")
+      return commandTune(opts);
     if (command == "predict")
       return commandPredict(opts);
     if (command == "evaluate")
