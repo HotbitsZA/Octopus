@@ -20,6 +20,7 @@
 #include "octopus/Predictor.h"
 #include "octopus/StringUtil.h"
 #include "octopus/TeamMap.h"
+#include "octopus/Tuner.h"
 #include "octopus/Types.h"
 
 namespace
@@ -274,6 +275,66 @@ namespace
     check(strict.predict(f).hedge.empty(), "no hedge when margin disabled");
     check(!loose.predict(f).hedge.empty(), "hedge emitted when margin is large");
   }
+
+  void testTuner()
+  {
+    std::cout << "[Tuner]\n";
+    auto samples = makeSynthetic(400);
+
+    octopus::TuneParams params;
+    params.folds = 3;
+    params.maxCalls = 6;
+    params.maxSamples = 200;
+    params.numThreads = 1; // deterministic
+    params.seed = 42;
+
+    const octopus::TuneResult r = octopus::tune(samples, params);
+
+    check(r.folds == 3, "tuner reports the fold count");
+    check(r.samples == 400, "tuner reports all supplied samples");
+    check(r.tuningSamples == 200, "tuner honours the sample cap");
+    check(r.evaluations >= 2, "tuner evaluates the default plus at least one candidate");
+    check(r.cvAccuracy > 0.8,
+          "tuner finds a strong model on separable data (got " +
+              std::to_string((int)(r.cvAccuracy * 100.0)) + "%)");
+    check(r.best.c >= r.cMin && r.best.c <= r.cMax,
+          "best C lies inside the searched range (got " + std::to_string(r.best.c) + " in [" +
+              std::to_string(r.cMin) + ", " + std::to_string(r.cMax) + "])");
+    check(r.best.epsilon >= r.epsilonMin && r.best.epsilon <= r.epsilonMax,
+          "best epsilon lies inside the searched range");
+    check(r.cRangeAuto && r.epsilonRangeAuto, "ranges default to automatic");
+
+    // dlib's structural SVM adapts its subgradient accumulation to measured
+    // wall-clock timings, so a repeated run is not bit-identical. Check that it
+    // still lands on a good model rather than claiming exact reproducibility.
+    const octopus::TuneResult again = octopus::tune(samples, params);
+    check(again.cvAccuracy > 0.8, "a repeated tuning run also finds a strong model");
+
+    // Manual ranges must be used verbatim.
+    octopus::TuneParams manual = params;
+    manual.autoCRange = false;
+    manual.cMin = 0.5;
+    manual.cMax = 2.0;
+    manual.autoEpsilonRange = false;
+    manual.epsilonMin = 1e-4;
+    manual.epsilonMax = 1e-2;
+    const octopus::TuneResult m = octopus::tune(samples, manual);
+    check(!m.cRangeAuto && nearlyEqual(m.cMin, 0.5) && nearlyEqual(m.cMax, 2.0),
+          "manual C range is respected");
+    check(m.best.c >= 0.5 && m.best.c <= 2.0, "best C honours the manual range");
+
+    // Sanity checks on bad input.
+    bool threw = false;
+    try
+    {
+      octopus::tune(std::vector<octopus::Sample>{}, params);
+    }
+    catch (const std::exception &)
+    {
+      threw = true;
+    }
+    check(threw, "tuner rejects empty input");
+  }
 } // namespace
 
 int main()
@@ -286,6 +347,7 @@ int main()
   testFixtureIO();
   testModelTrainSaveLoad();
   testPredictorHedge();
+  testTuner();
 
   if (g_failures == 0)
   {

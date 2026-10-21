@@ -141,6 +141,9 @@ python3 tools/generate_sample_data.py
 # Train (optionally report a held-out score)
 ./build/octopus train --data data/sample_train.csv --model octopus.model --holdout 0.2
 
+# Tune C / epsilon with cross-validation, then train on everything
+./build/octopus tune --data data/sample_train.csv --model octopus.model
+
 # Evaluate a saved model
 ./build/octopus evaluate --model octopus.model --data data/sample_test.csv
 
@@ -154,7 +157,68 @@ python3 tools/generate_sample_data.py
 ```
 
 Run `./build/octopus help` for all options. Useful training knobs: `--c`,
-`--epsilon`, `--max-iter`, `--threads`, `--holdout`, `--seed`.
+`--epsilon`, `--max-iter`, `--threads`, `--holdout`, `--seed`. Use `octopus tune`
+(see below) to pick `--c` and `--epsilon` from the data instead of guessing.
+
+## Tuning hyper-parameters
+
+`octopus tune` searches `C` and `epsilon` with k-fold cross-validation *before*
+the final training run, then trains and saves the model on the full dataset using
+the winning values. It follows the Golddigger tuner: a global search (dlib's
+`global_function_search`) rather than a blind grid, over logarithmically spaced
+values.
+
+```sh
+# Tune, then save a ready-to-use model
+./build/octopus tune --data data/LaLiga_train.csv --model laliga.model
+
+# Report the best values only, then train yourself
+./build/octopus tune --data data/LaLiga_train.csv --no-final-train
+./build/octopus train --data data/LaLiga_train.csv --model laliga.model \
+                      --c <C from above> --epsilon <epsilon from above>
+
+# League shortcut: reads data/LaLiga_train.csv and writes data/LaLiga.model
+./build/octopus tune --league LaLiga
+
+# More folds and a wider budget -> more stable estimate
+./build/octopus tune --league LaLiga --folds 5 --max-calls 80
+
+# Pin the search space instead of deriving it from the data
+./build/octopus tune --data data/LaLiga_train.csv \
+                     --c-range 0.01:100 --epsilon-range 1e-5:1e-2
+
+# Machine-readable
+./build/octopus tune --league LaLiga --json
+```
+
+| option | meaning |
+|---|---|
+| `--folds N` | cross-validation folds (default 3) |
+| `--max-calls N` | candidate evaluations, including the default (default 50) |
+| `--tuning-samples N` | cap rows used while searching (default 5000; `0` = all) |
+| `--c-range MIN:MAX` | manual C range (default: derived from feature scale) |
+| `--epsilon-range MIN:MAX` | manual epsilon range (default: derived from data) |
+| `--seed N` | fixes the fold split and the search seed |
+| `--no-final-train` | report the best values only, write nothing |
+
+The objective is mean out-of-fold accuracy, with out-of-fold log loss as a tiny
+tie-breaker (it can only separate candidates whose accuracy is identical). Every
+candidate is scored on exactly the same folds, and the default parameters are
+always evaluated too, so the result is never worse than plain `train` on the
+cross-validation split.
+
+**A caution about noise.** Match outcomes are noisy and the signal in these
+features is weak, so the difference between plausible hyper-parameters is often
+smaller than the cross-validation error. On the bundled LaLiga data, CV accuracy
+moves by only a couple of points across C from 0.01 to 100, and the tuned model
+is *not* reliably better than the default on a held-out split. Tuning is useful
+for avoiding a badly-scaled C and for choosing a sensible epsilon; it cannot
+create signal that the features do not contain. Use `--folds 5` and a larger
+`--max-calls` if you want a more stable estimate.
+
+One more caveat: dlib's structural SVM adapts part of its work to measured
+runtimes, so the same candidate can score slightly differently from run to run.
+That is a property of the trainer, not of the tuner.
 
 ## Adding fixtures by name
 
@@ -244,15 +308,15 @@ curl -s -X POST localhost:9001/predict \
 
 ```
 CMakeLists.txt
-include/octopus/   Types, TeamMap, DataLoader, FixtureIO, Model, Predictor, Json, Log, StringUtil
+include/octopus/   Types, TeamMap, DataLoader, FixtureIO, Model, Predictor, Tuner, Json, Log, StringUtil
 src/               library sources, CLI (main.cpp), server (server_main.cpp)
 tests/             test_core.cpp (plain asserts, wired into CTest)
 tools/             generate_sample_data.py, extract_team_maps.py, build_train_csv.py
 data/              sample data, per-league team maps, per-league *_train.csv
 ```
 
-The CLI subcommands are `train`, `predict`, `evaluate`, `add` (author fixtures by
-name) plus `help` / `version`.
+The CLI subcommands are `train`, `tune`, `predict`, `evaluate`, `add` (author
+fixtures by name) plus `help` / `version`.
 
 ## Accuracy expectations
 
