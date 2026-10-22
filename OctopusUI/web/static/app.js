@@ -1,0 +1,515 @@
+/* OctopusUI - the front end.
+ *
+ * A small, dependency free single page application that talks to the JSON API
+ * of the Drogon server. Every change is written straight to the csv files in
+ * the data directory.
+ */
+'use strict';
+
+const state = {
+  leagues: [],
+  league: null,
+  teams: [],
+  fixtures: [],
+  predictions: [],
+  trainingTotal: 0,
+  trainingOffset: null, // null -> show the newest rows
+  trainingLimit: 25,
+};
+
+const $ = (id) => document.getElementById(id);
+
+/* ------------------------------------------------------------------ utils */
+
+function toast(message, kind) {
+  const element = $('toast');
+  element.textContent = message;
+  element.className = 'toast ' + (kind || '');
+  element.classList.remove('hidden');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => element.classList.add('hidden'), 4200);
+}
+
+async function api(path, options) {
+  const response = await fetch(path, Object.assign({
+    headers: { 'Content-Type': 'application/json' },
+  }, options || {}));
+
+  let payload = null;
+  const text = await response.text();
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch (error) {
+      payload = null;
+    }
+  }
+
+  if (!response.ok) {
+    const message = payload && payload.error ? payload.error : ('request failed: ' + response.status);
+    throw new Error(message);
+  }
+  return payload;
+}
+
+function number(value, digits) {
+  if (value === null || value === undefined || value === '') return '-';
+  const parsed = Number(value);
+  if (!isFinite(parsed)) return '-';
+  return digits === undefined ? String(parsed) : parsed.toFixed(digits);
+}
+
+function outcomeLabel(result) {
+  return result === 1 ? 'home win' : (result === 2 ? 'draw' : 'away win');
+}
+
+function outcomeClass(result) {
+  return result === 1 ? 'home' : (result === 2 ? 'draw' : 'away');
+}
+
+function clear(node) {
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+
+function cell(row, text, className) {
+  const td = document.createElement('td');
+  td.textContent = text;
+  if (className) td.className = className;
+  row.appendChild(td);
+  return td;
+}
+
+/* ---------------------------------------------------------------- leagues */
+
+async function loadLeagues() {
+  try {
+    const payload = await api('/api/leagues');
+    state.leagues = payload.leagues || [];
+    $('data-dir').textContent = 'data: ' + payload.dataDir;
+    renderLeagues();
+
+    if (state.league && !state.leagues.some((league) => league.name === state.league)) {
+      state.league = null;
+    }
+    if (!state.league && state.leagues.length) {
+      await selectLeague(state.leagues[0].name);
+    } else if (state.league) {
+      await refreshLeague();
+    } else {
+      $('league-panel').classList.add('hidden');
+      $('no-league').classList.remove('hidden');
+    }
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+function renderLeagues() {
+  const list = $('league-list');
+  clear(list);
+  $('league-empty').classList.toggle('hidden', state.leagues.length > 0);
+
+  state.leagues.forEach((league) => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = league.name === state.league ? 'active' : '';
+    button.innerHTML = '<span></span><span class="count"></span>';
+    button.children[0].textContent = league.name;
+    button.children[1].textContent = league.pending + ' pending';
+    button.addEventListener('click', () => selectLeague(league.name));
+    item.appendChild(button);
+    list.appendChild(item);
+  });
+}
+
+async function selectLeague(name) {
+  state.league = name;
+  state.trainingOffset = null;
+  state.predictions = [];
+  renderLeagues();
+  await refreshLeague();
+}
+
+function currentLeague() {
+  return state.leagues.find((league) => league.name === state.league) || null;
+}
+
+async function refreshLeague() {
+  if (!state.league) return;
+  const league = currentLeague();
+  if (!league) {
+    await loadLeagues();
+    return;
+  }
+
+  $('no-league').classList.add('hidden');
+  $('league-panel').classList.remove('hidden');
+  $('league-title').textContent = league.name;
+  $('league-files').textContent = league.predictPath;
+  $('fixture-teams-file').textContent = league.teamsPath;
+  $('fixture-predict-file').textContent = league.predictPath;
+  $('predict-model').textContent = league.modelPath;
+  $('predict-output').textContent = league.predictionsPath;
+  $('train-model-file').textContent = league.modelPath;
+  $('train-data-file').textContent = league.trainPath;
+  $('manual-train-file').textContent = league.trainPath;
+
+  renderStats(league);
+
+  await Promise.all([loadTeams(), loadFixtures(), loadTraining()]);
+}
+
+function renderStats(league) {
+  const stats = $('league-stats');
+  clear(stats);
+  const entries = [
+    { label: 'teams', value: league.teamCount },
+    { label: 'finished', value: league.trainRows },
+    { label: 'pending', value: league.pending },
+    { label: 'model', value: league.hasModel ? 'ready' : 'none' },
+  ];
+  entries.forEach((entry) => {
+    const box = document.createElement('div');
+    box.className = 'stat';
+    const value = document.createElement('div');
+    value.className = 'value';
+    value.textContent = entry.value;
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = entry.label;
+    box.appendChild(value);
+    box.appendChild(label);
+    stats.appendChild(box);
+  });
+}
+
+/* ------------------------------------------------------------------ teams */
+
+async function loadTeams() {
+  try {
+    const payload = await api('/api/leagues/' + encodeURIComponent(state.league) + '/teams');
+    state.teams = payload.teams || [];
+    fillTeamSelect('home-team');
+    fillTeamSelect('away-team');
+    fillTeamSelect('manual-home-team');
+    fillTeamSelect('manual-away-team');
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+function fillTeamSelect(id) {
+  const select = $(id);
+  const previous = select.value;
+  clear(select);
+  state.teams.forEach((team) => {
+    const option = document.createElement('option');
+    option.value = team.id;
+    option.textContent = team.display + ' (#' + team.id + ')';
+    select.appendChild(option);
+  });
+  if (previous) select.value = previous;
+}
+
+/* --------------------------------------------------------------- fixtures */
+
+async function loadFixtures() {
+  try {
+    const payload = await api('/api/leagues/' + encodeURIComponent(state.league) + '/fixtures');
+    state.fixtures = payload.fixtures || [];
+    renderFixtures();
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+function renderFixtures() {
+  const body = $('fixtures-table').querySelector('tbody');
+  clear(body);
+  $('pending-count').textContent = state.fixtures.length;
+  $('fixtures-empty').classList.toggle('hidden', state.fixtures.length > 0);
+
+  state.fixtures.forEach((fixture) => {
+    const row = document.createElement('tr');
+    cell(row, fixture.index + 1, 'num');
+    cell(row, fixture.home);
+    cell(row, number(fixture.homePos), 'num');
+    cell(row, number(fixture.homeOdds), 'num');
+    cell(row, number(fixture.drawOdds), 'num');
+    cell(row, number(fixture.awayOdds), 'num');
+    cell(row, number(fixture.awayPos), 'num');
+    cell(row, fixture.away);
+
+    const resultCell = document.createElement('td');
+    const group = document.createElement('div');
+    group.className = 'result-buttons';
+    [1, 2, 3].forEach((result) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = result;
+      button.title = 'record the result: ' + outcomeLabel(result);
+      button.addEventListener('click', () => recordResult(fixture.index, result));
+      group.appendChild(button);
+    });
+    resultCell.appendChild(group);
+    row.appendChild(resultCell);
+
+    const actions = document.createElement('td');
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'icon-button';
+    remove.textContent = '✕';
+    remove.title = 'remove this fixture';
+    remove.addEventListener('click', () => removeFixture(fixture.index));
+    actions.appendChild(remove);
+    row.appendChild(actions);
+
+    body.appendChild(row);
+  });
+}
+
+async function addFixture(event) {
+  event.preventDefault();
+  const payload = {
+    homeId: Number($('home-team').value),
+    homePos: Number($('home-pos').value),
+    homeOdds: Number($('home-odds').value),
+    drawOdds: Number($('draw-odds').value),
+    awayOdds: Number($('away-odds').value),
+    awayPos: Number($('away-pos').value),
+    awayId: Number($('away-team').value),
+  };
+  try {
+    const result = await api('/api/leagues/' + encodeURIComponent(state.league) + '/fixtures', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    toast('Fixture added to ' + result.path, 'success');
+    await afterChange();
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function removeFixture(index) {
+  try {
+    await api('/api/leagues/' + encodeURIComponent(state.league) + '/fixtures/' + index, {
+      method: 'DELETE',
+    });
+    toast('Fixture removed', 'success');
+    await afterChange();
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function recordResult(index, result) {
+  try {
+    await api('/api/leagues/' + encodeURIComponent(state.league) + '/results', {
+      method: 'POST',
+      body: JSON.stringify({ index: index, result: result }),
+    });
+    toast('Result recorded, the match is now training data', 'success');
+    await afterChange();
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+/* -------------------------------------------------------------- training */
+
+async function loadTraining() {
+  try {
+    const limit = state.trainingLimit;
+    let offset = state.trainingOffset;
+    const query = '/api/leagues/' + encodeURIComponent(state.league) + '/training?limit=' + limit +
+      (offset === null ? '' : '&offset=' + offset);
+    const payload = await api(query);
+    state.trainingTotal = payload.total || 0;
+    if (offset === null) {
+      offset = Math.max(0, state.trainingTotal - limit);
+      state.trainingOffset = offset;
+    } else if (offset > 0 && offset >= state.trainingTotal) {
+      offset = Math.max(0, state.trainingTotal - limit);
+      state.trainingOffset = offset;
+      return loadTraining();
+    }
+    renderTraining(payload.rows || []);
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+function renderTraining(rows) {
+  const body = $('training-table').querySelector('tbody');
+  clear(body);
+  $('training-count').textContent = state.trainingTotal;
+
+  rows.forEach((row) => {
+    const tr = document.createElement('tr');
+    cell(tr, row.index + 1, 'num');
+    cell(tr, row.home);
+    cell(tr, number(row.homePos), 'num');
+    cell(tr, number(row.homeOdds), 'num');
+    cell(tr, number(row.drawOdds), 'num');
+    cell(tr, number(row.awayOdds), 'num');
+    cell(tr, number(row.awayPos), 'num');
+    cell(tr, row.away);
+
+    const resultCell = document.createElement('td');
+    const badge = document.createElement('span');
+    badge.className = 'result ' + outcomeClass(row.result);
+    badge.textContent = row.result;
+    badge.title = outcomeLabel(row.result);
+    resultCell.appendChild(badge);
+    tr.appendChild(resultCell);
+
+    body.appendChild(tr);
+  });
+}
+
+async function addManualResult(event) {
+  event.preventDefault();
+  const payload = {
+    homeId: Number($('manual-home-team').value),
+    homePos: Number($('manual-home-pos').value),
+    homeOdds: Number($('manual-home-odds').value),
+    drawOdds: Number($('manual-draw-odds').value),
+    awayOdds: Number($('manual-away-odds').value),
+    awayPos: Number($('manual-away-pos').value),
+    awayId: Number($('manual-away-team').value),
+    result: Number($('manual-result').value),
+  };
+  try {
+    await api('/api/leagues/' + encodeURIComponent(state.league) + '/results/manual', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    toast('The match was added to the training data', 'success');
+    state.trainingOffset = null;
+    await afterChange();
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function trainModel() {
+  const button = $('train-model');
+  button.disabled = true;
+  button.textContent = 'Training…';
+  try {
+    const payload = await api('/api/leagues/' + encodeURIComponent(state.league) + '/train', {
+      method: 'POST',
+      body: '{}',
+    });
+    $('train-summary').textContent = 'Trained on ' + payload.samples + ' matches, accuracy ' +
+      number(payload.accuracy * 100, 2) + '% (' + payload.model + ')';
+    toast('Model trained on ' + payload.samples + ' matches', 'success');
+    await afterChange();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Train model';
+  }
+}
+
+/* ----------------------------------------------------------- predictions */
+
+async function runPrediction() {
+  const button = $('run-prediction');
+  button.disabled = true;
+  button.textContent = 'Predicting…';
+  try {
+    const payload = await api('/api/leagues/' + encodeURIComponent(state.league) + '/predict', {
+      method: 'POST',
+      body: JSON.stringify({ hedge: Number($('hedge-margin').value) }),
+    });
+    state.predictions = payload.predictions || [];
+    renderPredictions();
+    toast('Predictions written to ' + payload.path, 'success');
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Run prediction';
+  }
+}
+
+function renderPredictions() {
+  const body = $('predictions-table').querySelector('tbody');
+  clear(body);
+  $('predictions-empty').classList.toggle('hidden', state.predictions.length > 0);
+
+  state.predictions.forEach((prediction) => {
+    const row = document.createElement('tr');
+    cell(row, prediction.index + 1, 'num');
+    cell(row, prediction.home);
+    cell(row, prediction.away);
+
+    const pick = document.createElement('td');
+    const badge = document.createElement('span');
+    badge.className = 'result ' + outcomeClass(prediction.result);
+    badge.textContent = prediction.result;
+    badge.title = outcomeLabel(prediction.result);
+    pick.appendChild(badge);
+    row.appendChild(pick);
+
+    [prediction.probHome, prediction.probDraw, prediction.probAway].forEach((probability) => {
+      const td = document.createElement('td');
+      td.className = 'num';
+      const bar = document.createElement('span');
+      bar.className = 'bar';
+      const fill = document.createElement('span');
+      fill.style.width = Math.round(probability * 100) + '%';
+      bar.appendChild(fill);
+      td.appendChild(bar);
+      td.appendChild(document.createTextNode(number(probability * 100, 1) + '%'));
+      row.appendChild(td);
+    });
+
+    cell(row, prediction.hedge || '-');
+    body.appendChild(row);
+  });
+}
+
+/* ------------------------------------------------------------------ misc */
+
+async function afterChange() {
+  const leagues = await api('/api/leagues');
+  state.leagues = leagues.leagues || [];
+  renderLeagues();
+  await refreshLeague();
+}
+
+function setupTabs() {
+  document.querySelectorAll('.tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((other) => other.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach((panel) => panel.classList.remove('active'));
+      tab.classList.add('active');
+      $('tab-' + tab.dataset.tab).classList.add('active');
+    });
+  });
+}
+
+function setup() {
+  setupTabs();
+  $('reload-leagues').addEventListener('click', loadLeagues);
+  $('fixture-form').addEventListener('submit', addFixture);
+  $('manual-form').addEventListener('submit', addManualResult);
+  $('train-model').addEventListener('click', trainModel);
+  $('run-prediction').addEventListener('click', runPrediction);
+  $('training-prev').addEventListener('click', () => {
+    state.trainingOffset = Math.max(0, (state.trainingOffset || 0) - state.trainingLimit);
+    loadTraining();
+  });
+  $('training-next').addEventListener('click', () => {
+    state.trainingOffset = (state.trainingOffset || 0) + state.trainingLimit;
+    loadTraining();
+  });
+  loadLeagues();
+}
+
+document.addEventListener('DOMContentLoaded', setup);

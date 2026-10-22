@@ -92,6 +92,27 @@ if(OCTOPUS_BUILD_TESTS)
 endif()
 
 # ---------------------------------------------------------------------------
+# OctopusUI: the drogon based web front end.
+#
+# It is a separate application that shares the core library with the command
+# line tool. Skipped automatically when drogon is not installed.
+#
+# CMAKE_NO_SYSTEM_FROM_IMPORTED has to be set before drogon is found: the
+# imported drogon target exports its include directory as a system include
+# directory, and a second copy of the drogon headers can then shadow the ones
+# of the library that is linked. The symptom is a silent one: every route is
+# dropped and the server answers with a 404. See OctopusUI/CMakeLists.txt.
+# ---------------------------------------------------------------------------
+set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
+find_package(Drogon CONFIG QUIET)
+if(Drogon_FOUND)
+  add_subdirectory(OctopusUI)
+else()
+  message(STATUS "Drogon not found - skipping OctopusUI "
+                 "(install drogon to build the web front end)")
+endif()
+
+# ---------------------------------------------------------------------------
 # Optional HTTP server.
 #
 # Uses the vendored simple-web-server (header only) + standalone asio +

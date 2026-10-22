@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Octopus UI</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🐙</span>
+      <div>
+        <h1>Octopus</h1>
+        <p class="subtitle">fixture manager &amp; predictor</p>
+      </div>
+    </div>
+    <div class="meta">
+      <span id="data-dir" class="pill" title="directory with the league csv files">data: &hellip;</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <h2>Leagues</h2>
+      <ul id="league-list" class="league-list"></ul>
+      <p id="league-empty" class="hint hidden">
+        No league found. The UI looks for <code>&lt;League&gt;_teams.csv</code> and
+        <code>&lt;League&gt;_train.csv</code> in the data directory.
+      </p>
+      <button id="reload-leagues" class="ghost" type="button">Reload</button>
+    </aside>
+
+    <main class="content">
+      <div id="no-league" class="empty-state">
+        <h2>Pick a league</h2>
+        <p>Select a league on the left to manage its fixtures.</p>
+      </div>
+
+      <div id="league-panel" class="hidden">
+        <section class="panel-head">
+          <div>
+            <h2 id="league-title">&mdash;</h2>
+            <p id="league-files" class="hint"></p>
+          </div>
+          <div class="stat-row" id="league-stats"></div>
+        </section>
+
+        <nav class="tabs">
+          <button class="tab active" data-tab="fixtures" type="button">Fixtures</button>
+          <button class="tab" data-tab="predictions" type="button">Predictions</button>
+          <button class="tab" data-tab="training" type="button">Training data</button>
+        </nav>
+
+        <!-- ------------------------------------------------ fixtures -->
+        <section class="tab-panel active" id="tab-fixtures">
+          <div class="card">
+            <h3>Add a fixture</h3>
+            <p class="hint">
+              The teams come from <code id="fixture-teams-file">&lt;League&gt;_teams.csv</code>;
+              positions and odds are entered by hand. New fixtures are appended to
+              <code id="fixture-predict-file">&lt;League&gt;_predict.csv</code>.
+            </p>
+            <form id="fixture-form" class="grid-form">
+              <label>Home team
+                <select id="home-team" required></select>
+              </label>
+              <label>Home position
+                <input id="home-pos" type="number" min="1" step="1" value="1" required>
+              </label>
+              <label>Home odds
+                <input id="home-odds" type="number" min="1.01" step="0.01" value="2.00" required>
+              </label>
+              <label>Draw odds
+                <input id="draw-odds" type="number" min="1.01" step="0.01" value="3.50" required>
+              </label>
+              <label>Away odds
+                <input id="away-odds" type="number" min="1.01" step="0.01" value="4.00" required>
+              </label>
+              <label>Away position
+                <input id="away-pos" type="number" min="1" step="1" value="1" required>
+              </label>
+              <label>Away team
+                <select id="away-team" required></select>
+              </label>
+              <div class="form-actions">
+                <button type="submit" class="primary">Add fixture</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Pending fixtures</h3>
+              <span id="pending-count" class="badge">0</span>
+            </div>
+            <div class="table-wrap">
+              <table id="fixtures-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Home</th>
+                    <th>Pos</th>
+                    <th>Odds</th>
+                    <th>Draw</th>
+                    <th>Odds</th>
+                    <th>Pos</th>
+                    <th>Away</th>
+                    <th>Result</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <p id="fixtures-empty" class="hint hidden">No pending fixture yet.</p>
+          </div>
+        </section>
+
+        <!-- ---------------------------------------------- predictions -->
+        <section class="tab-panel" id="tab-predictions">
+          <div class="card">
+            <div class="card-head">
+              <h3>Predictions</h3>
+              <div class="card-actions">
+                <label class="inline">hedge margin
+                  <input id="hedge-margin" type="number" min="0" max="1" step="0.01" value="0.10">
+                </label>
+                <button id="run-prediction" class="primary" type="button">Run prediction</button>
+              </div>
+            </div>
+            <p class="hint">
+              Runs <code id="predict-model">&lt;League&gt;.model</code> over every pending fixture and
+              writes the result to <code id="predict-output">&lt;League&gt;_predictions.csv</code>.
+              Train a model first if there is none yet.
+            </p>
+            <div class="table-wrap">
+              <table id="predictions-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Home</th>
+                    <th>Away</th>
+                    <th>Pick</th>
+                    <th>Home</th>
+                    <th>Draw</th>
+                    <th>Away</th>
+                    <th>Hedge</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <p id="predictions-empty" class="hint">No prediction yet.</p>
+          </div>
+        </section>
+
+        <!-- ------------------------------------------------ training -->
+        <section class="tab-panel" id="tab-training">
+          <div class="card">
+            <div class="card-head">
+              <h3>Model</h3>
+              <button id="train-model" class="primary" type="button">Train model</button>
+            </div>
+            <p class="hint">
+              Trains <code id="train-model-file">&lt;League&gt;.model</code> from
+              <code id="train-data-file">&lt;League&gt;_train.csv</code>.
+            </p>
+            <p id="train-summary" class="hint"></p>
+          </div>
+
+          <div class="card">
+            <h3>Add a finished match</h3>
+            <p class="hint">
+              Use this for a match that was never added as a fixture. The row is appended to
+              <code id="manual-train-file">&lt;League&gt;_train.csv</code>.
+            </p>
+            <form id="manual-form" class="grid-form">
+              <label>Home team
+                <select id="manual-home-team" required></select>
+              </label>
+              <label>Home position
+                <input id="manual-home-pos" type="number" min="1" step="1" value="1" required>
+              </label>
+              <label>Home odds
+                <input id="manual-home-odds" type="number" min="1.01" step="0.01" value="2.00" required>
+              </label>
+              <label>Draw odds
+                <input id="manual-draw-odds" type="number" min="1.01" step="0.01" value="3.50" required>
+              </label>
+              <label>Away odds
+                <input id="manual-away-odds" type="number" min="1.01" step="0.01" value="4.00" required>
+              </label>
+              <label>Away position
+                <input id="manual-away-pos" type="number" min="1" step="1" value="1" required>
+              </label>
+              <label>Away team
+                <select id="manual-away-team" required></select>
+              </label>
+              <label>Result
+                <select id="manual-result" required>
+                  <option value="1">1 &ndash; home win</option>
+                  <option value="2">2 &ndash; draw</option>
+                  <option value="3">3 &ndash; away win</option>
+                </select>
+              </label>
+              <div class="form-actions">
+                <button type="submit" class="primary">Add result</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Finished matches</h3>
+              <div class="card-actions">
+                <span id="training-count" class="badge">0</span>
+                <button id="training-prev" class="ghost" type="button">Newer</button>
+                <button id="training-next" class="ghost" type="button">Older</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table id="training-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Home</th>
+                    <th>Pos</th>
+                    <th>Odds</th>
+                    <th>Draw</th>
+                    <th>Odds</th>
+                    <th>Pos</th>
+                    <th>Away</th>
+                    <th>Result</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
