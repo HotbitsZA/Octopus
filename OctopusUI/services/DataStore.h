@@ -91,8 +91,34 @@ namespace octopusui
     double pHome = 0.0;
     double pDraw = 0.0;
     double pAway = 0.0;
+    double homeOdds = 0.0; ///< the quoted decimal odds, needed to value a pick
+    double drawOdds = 0.0;
+    double awayOdds = 0.0;
     std::string hedge; ///< "12", "13", "23" or empty
   };
+
+  /// One recommended bet: an outcome of a predicted fixture.
+  struct BestPick
+  {
+    std::size_t fixtureIndex = 0; ///< index of the fixture in the pending file
+    std::string homeName;
+    std::string awayName;
+    int outcome = 0;         ///< 1 home, 2 draw, 3 away
+    double probability = 0.0;
+    double odds = 0.0;       ///< quoted decimal odds
+    double expectedValue = 0.0; ///< expected profit per unit staked: p * odds - 1
+    double score = 0.0;      ///< probability-weighted value: p * expectedValue
+  };
+
+  /// Rank the best `count` bets of a league.
+  ///
+  /// Every outcome of every predicted fixture is a candidate. Value for money is
+  /// the expected profit per unit staked (`p * decimal odds - 1`); it is
+  /// weighted by the model probability, so a confident pick beats a long shot
+  /// with the same headline value. At most one outcome per fixture is returned
+  /// because the three outcomes of one match are mutually exclusive.
+  std::vector<BestPick> bestPicks(const std::vector<FixturePrediction> &predictions,
+                                  std::size_t count = 3);
 
   /// Result of a training run.
   struct TrainReport

@@ -398,10 +398,32 @@ namespace octopusui
         entry["probHome"] = prediction.pHome;
         entry["probDraw"] = prediction.pDraw;
         entry["probAway"] = prediction.pAway;
+        entry["homeOdds"] = prediction.homeOdds;
+        entry["drawOdds"] = prediction.drawOdds;
+        entry["awayOdds"] = prediction.awayOdds;
         entry["hedge"] = prediction.hedge;
         list.append(entry);
       }
+
+      Json::Value picks(Json::arrayValue);
+      int rank = 0;
+      for (const auto &pick : bestPicks(predictions, 3))
+      {
+        Json::Value entry;
+        entry["rank"] = ++rank;
+        entry["index"] = static_cast<Json::UInt64>(pick.fixtureIndex);
+        entry["home"] = pick.homeName;
+        entry["away"] = pick.awayName;
+        entry["outcome"] = pick.outcome;
+        entry["probability"] = pick.probability;
+        entry["odds"] = pick.odds;
+        entry["expectedValue"] = pick.expectedValue;
+        entry["score"] = pick.score;
+        picks.append(entry);
+      }
+
       body["predictions"] = list;
+      body["bestPicks"] = picks;
       body["path"] = store().leagueInfo(league).predictionsPath;
       callback(drogon::HttpResponse::newHttpJsonResponse(body)); });
   }

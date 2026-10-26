@@ -11,6 +11,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <cmath>
 #include <string>
 
 #include "services/DataStore.h"
@@ -173,6 +174,95 @@ DROGON_TEST(DataStoreTrainAndPredict)
 
   const auto written = league.read("Test_predictions.csv");
   CHECK(written.find("1,1,1.2,5,9,3,2") != std::string::npos);
+
+  // The value ranking is derived from the same run.
+  const auto picks = octopusui::bestPicks(predictions, 3);
+  REQUIRE(picks.size() == 1);
+  CHECK(picks[0].fixtureIndex == predictions[0].index);
+  CHECK(picks[0].odds > 0.0);
+  CHECK(std::fabs(picks[0].expectedValue -
+                  (picks[0].probability * picks[0].odds)) < 1e-12);
+  CHECK(written.find("# pick 1:") != std::string::npos);
+}
+
+DROGON_TEST(BestPicksCombineValueAndProbability)
+{
+  std::vector<octopusui::FixturePrediction> predictions(4);
+
+  // A: the biggest edge of the league, on a 20% chance.
+  predictions[0].index = 0;
+  predictions[0].homeName = "ALPHA";
+  predictions[0].awayName = "BETA";
+  predictions[0].pHome = 0.50;
+  predictions[0].pDraw = 0.30;
+  predictions[0].pAway = 0.20;
+  predictions[0].homeOdds = 1.80;
+  predictions[0].drawOdds = 4.00;
+  predictions[0].awayOdds = 8.00; // EV +0.60 -> score 0.12
+
+  // B: a likely favourite with a modest edge.
+  predictions[1].index = 1;
+  predictions[1].homeName = "GAMMA";
+  predictions[1].awayName = "DELTA";
+  predictions[1].pHome = 0.60;
+  predictions[1].pDraw = 0.25;
+  predictions[1].pAway = 0.15;
+  predictions[1].homeOdds = 1.90; // EV +0.14 -> score 0.084
+  predictions[1].drawOdds = 3.50;
+  predictions[1].awayOdds = 7.00;
+
+  // C: a long shot. Its EV (+0.20) beats B's, but its probability is too low.
+  predictions[2].index = 2;
+  predictions[2].homeName = "EPSILON";
+  predictions[2].awayName = "ZETA";
+  predictions[2].pHome = 0.10;
+  predictions[2].pDraw = 0.20;
+  predictions[2].pAway = 0.70;
+  predictions[2].homeOdds = 12.00; // EV +0.20 -> score 0.02
+  predictions[2].drawOdds = 4.00;
+  predictions[2].awayOdds = 1.20;
+
+  // D: a small, marginal edge.
+  predictions[3].index = 3;
+  predictions[3].homeName = "ETA";
+  predictions[3].awayName = "THETA";
+  predictions[3].pHome = 0.40;
+  predictions[3].pDraw = 0.30;
+  predictions[3].pAway = 0.30;
+  predictions[3].homeOdds = 2.50; // EV 0.00
+  predictions[3].drawOdds = 3.20;
+  predictions[3].awayOdds = 3.50; // EV +0.05 -> score 0.015
+
+  const auto picks = octopusui::bestPicks(predictions, 3);
+  REQUIRE(picks.size() == 3);
+
+  CHECK(picks[0].homeName == "ALPHA");
+  CHECK(picks[0].outcome == 3);
+  CHECK(picks[1].homeName == "GAMMA");
+  CHECK(picks[1].outcome == 1);
+  CHECK(picks[2].homeName == "EPSILON");
+  CHECK(picks[2].outcome == 1);
+  CHECK(std::fabs(picks[2].expectedValue - 0.20) < 1e-12);
+
+  // One outcome per fixture only, even when several have positive value.
+  bool seen[4] = {false, false, false, false};
+  for (const auto &pick : picks)
+  {
+    REQUIRE(pick.fixtureIndex < 4);
+    CHECK(seen[pick.fixtureIndex] == false);
+    seen[pick.fixtureIndex] = true;
+  }
+
+  // Asking for fewer picks simply truncates the ranking.
+  const auto topTwo = octopusui::bestPicks(predictions, 2);
+  REQUIRE(topTwo.size() == 2);
+  CHECK(topTwo[0].homeName == "ALPHA");
+  CHECK(topTwo[1].homeName == "GAMMA");
+
+  // No predictions, no picks.
+  const auto none =
+      octopusui::bestPicks(std::vector<octopusui::FixturePrediction>{}, 3);
+  CHECK(none.empty());
 }
 
 DROGON_TEST(DataStoreRemoveFixture)

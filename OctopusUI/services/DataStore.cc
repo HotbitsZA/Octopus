@@ -1,6 +1,7 @@
 #include "DataStore.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -165,6 +166,67 @@ namespace octopusui
       out += word;
     }
     return out.empty() ? rawName : out;
+  }
+
+  std::vector<BestPick> bestPicks(const std::vector<FixturePrediction> &predictions,
+                                  std::size_t count)
+  {
+    std::vector<BestPick> candidates;
+    candidates.reserve(predictions.size());
+
+    for (const auto &prediction : predictions)
+    {
+      const std::array<double, 3> probabilities{
+          prediction.pHome, prediction.pDraw, prediction.pAway};
+      const std::array<double, 3> odds{
+          prediction.homeOdds, prediction.drawOdds, prediction.awayOdds};
+
+      // The three outcomes of one match are mutually exclusive, so keep only
+      // the best one per fixture before ranking the fixtures against each other.
+      bool hasCandidate = false;
+      BestPick best;
+      for (std::size_t i = 0; i < 3; ++i)
+      {
+        if (!(odds[i] > 0.0) || !(probabilities[i] >= 0.0) ||
+            !std::isfinite(probabilities[i]))
+          continue;
+
+        BestPick candidate;
+        candidate.fixtureIndex = prediction.index;
+        candidate.homeName = prediction.homeName;
+        candidate.awayName = prediction.awayName;
+        candidate.outcome = static_cast<int>(i + 1);
+        candidate.probability = probabilities[i];
+        candidate.odds = odds[i];
+        candidate.expectedValue = candidate.probability * candidate.odds;
+        candidate.score = candidate.probability * candidate.expectedValue;
+
+        if (!hasCandidate || candidate.score > best.score ||
+            (candidate.score == best.score &&
+             candidate.probability > best.probability))
+        {
+          best = candidate;
+          hasCandidate = true;
+        }
+      }
+
+      if (hasCandidate)
+        candidates.push_back(best);
+    }
+
+    std::sort(candidates.begin(), candidates.end(),
+              [](const BestPick &a, const BestPick &b)
+              {
+                if (a.score != b.score)
+                  return a.score > b.score;
+                if (a.probability != b.probability)
+                  return a.probability > b.probability;
+                return a.fixtureIndex < b.fixtureIndex;
+              });
+
+    if (candidates.size() > count)
+      candidates.resize(count);
+    return candidates;
   }
 
   DataStore::DataStore(std::string dataDir) : m_dataDir(std::move(dataDir))
@@ -453,7 +515,7 @@ namespace octopusui
       const double drawOdds = features[octopus::kDrawOdds];
       const double awayOdds = features[octopus::kAwayOdds];
       if (homeOdds <= 0.0 || drawOdds <= 0.0 || awayOdds <= 0.0)
-        throw std::runtime_error("decimal odds have to be positive");
+        throw std::runtime_error("decimal odds have to be greater than 0.0");
     }
   } // namespace
 
@@ -646,6 +708,9 @@ namespace octopusui
       prediction.pHome = result.probs[1];
       prediction.pDraw = result.probs[2];
       prediction.pAway = result.probs[3];
+      prediction.homeOdds = pending.features[i][octopus::kHomeOdds];
+      prediction.drawOdds = pending.features[i][octopus::kDrawOdds];
+      prediction.awayOdds = pending.features[i][octopus::kAwayOdds];
       prediction.hedge = result.hedge;
       teamMap.tryName(static_cast<int>(pending.features[i][octopus::kHomeTeam]), prediction.homeName);
       teamMap.tryName(static_cast<int>(pending.features[i][octopus::kAwayTeam]), prediction.awayName);
@@ -659,6 +724,22 @@ namespace octopusui
     lines.push_back("# homeTeam,homePos,homeOdds,drawOdds,awayOdds,awayPos,awayTeam,result,probHome,probDraw,probAway,hedge");
     for (const auto &team : parseTeamFile(paths.teams))
       lines.push_back("# team " + std::to_string(team.id) + " = " + team.name);
+
+    // Rank the handful of bets that combine value with probability. Written as
+    // comments so the row format stays exactly what the CLI expects.
+    const auto picks = bestPicks(predictions, 3);
+    for (std::size_t i = 0; i < picks.size(); ++i)
+    {
+      const auto &pick = picks[i];
+      std::ostringstream line;
+      line << "# pick " << (i + 1) << ": " << pick.homeName << " vs " << pick.awayName
+           << " -> " << pick.outcome
+           << " (p=" << formatProbability(pick.probability)
+           << ", odds=" << formatNumber(pick.odds)
+           << ", value=" << std::showpos << std::fixed << std::setprecision(2)
+           << (pick.expectedValue * 100.0) << std::noshowpos << "%)";
+      lines.push_back(line.str());
+    }
 
     for (std::size_t i = 0; i < predictions.size(); ++i)
     {
