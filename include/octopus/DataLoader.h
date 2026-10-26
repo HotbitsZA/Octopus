@@ -13,7 +13,8 @@
   Fixtures  : exactly 7 fields
               homeTeam, homePos, homeOdds, drawOdds, awayOdds, awayPos, awayTeam
 
-  Samples   : 7 features + the actual result (1/2/3) as the 8th field
+  Samples   : the 7-field fixture record + the actual result (1/2/3) as the
+              8th field:
               homeTeam, ..., awayTeam, result
 
   Team fields may be numeric ids (canonical) or names, provided a TeamMap is

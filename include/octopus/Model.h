@@ -4,16 +4,23 @@
   Octopus - the learned model.
 
   Wraps dlib's multiclass linear SVM (svm_multiclass_linear_trainer over a
-  linear_kernel) around the 7-field fixture vector.
+  linear_kernel) around the fixture's *model* vector - the five non-team
+  features (home position, home odds, draw odds, away odds, away position).
 
-  Why a linear SVM: the feature space is small (7 dims), the dataset is modest,
+  Why not the team ids: an id is a label, not a quantity. Feeding it to a linear
+  model would assert that team 7 is "more" than team 6 and "twice" team 3, which
+  is meaningless and adds noise. The ids stay in the fixture record (files, API,
+  UI) so the teams involved remain known; Model::train / Model::predict drop them
+  via toModelFeatures().
+
+  Why a linear SVM: the feature space is small (5 dims), the dataset is modest,
   and a linear multiclass SVM trains quickly, is deterministic, and produces
   per-class decision values that convert cleanly to probabilities via softmax.
 
-  Feature scaling: the raw features live on very different scales (team ids and
-  league positions are small integers; decimal odds range roughly 1..20+). The
-  model therefore stores a per-feature standardisation (mean / std-dev) that is
-  fitted on the training set and applied at prediction time. The parameters are
+  Feature scaling: the raw features live on very different scales (league
+  positions are small integers; decimal odds range roughly 1..20+). The model
+  therefore stores a per-feature standardisation (mean / std-dev) that is fitted
+  on the training set and applied at prediction time. The parameters are
   serialised alongside the SVM so `predict` needs only the model file.
 */
 
@@ -59,7 +66,8 @@ namespace octopus
     /// Fit the model. Requires at least two samples and two distinct classes.
     void train(const std::vector<Sample> &samples, const TrainParams &params = {});
 
-    /// Predict the outcome of one fixture.
+    /// Predict the outcome of one fixture. `features` is the full fixture
+    /// record; the team ids are ignored.
     Prediction predict(const FeatureVector &features) const;
 
     /// Persist / restore. Throws std::runtime_error on I/O or format errors.
@@ -74,6 +82,8 @@ namespace octopus
     const df_type &decisionFunction() const { return m_df; }
 
   private:
+    /// Map a full fixture record onto the model's 5-dimensional input and
+    /// standardise it. Team ids are dropped here.
     sample_type toSample(const FeatureVector &features) const;
     std::array<double, 4> probabilities(const sample_type &x) const;
     void fitNormalizer(const std::vector<Sample> &samples);

@@ -8,7 +8,8 @@ version:
 
 * builds on **macOS and Linux** with **CMake** (no Windows APIs, no service code);
 * trains and predicts with **dlib** (multiclass linear SVM);
-* uses the agreed 7-field feature format end to end;
+* keeps the agreed 7-field feature format end to end, but feeds only the five
+  non-team fields to the model (a team id is a label, not a quantity);
 * ships a small **JSON HTTP server** as an optional extra.
 
 ---
@@ -43,7 +44,10 @@ fields may contain spaces:
 ```
 
 Team fields may be numeric ids (canonical) **or** names, if you pass a team map
-(`--teams FILE`, lines of `Name,Id`).
+(`--teams FILE`, lines of `Name,Id`). The team ids are part of the record so a
+fixture can be identified and displayed, but they are **not** model input: the
+SVM learns only from the two positions and the three odds. A numeric id would
+otherwise imply an ordering and a spacing between teams that has no meaning.
 
 ### Bundled team maps
 
@@ -91,8 +95,9 @@ results file, and aborts without writing if anything is off.
 
 ## How it works
 
-* `octopus_core` loads records (`DataLoader`), standardises the seven features
-  (mean / std-dev fitted on the training set) and trains a **dlib
+* `octopus_core` loads records (`DataLoader`), projects each one onto the five
+  model features (positions and odds; the team ids are dropped), standardises
+  them (mean / std-dev fitted on the training set) and trains a **dlib
   `svm_multiclass_linear_trainer`**. Decision values are turned into
   probabilities with a softmax, so the tool can report confidence and emit an
   optional two-way hedge (`12` / `13` / `23`) when the top two classes are too

@@ -183,7 +183,9 @@ namespace
                                            "\n"
                                            "DATA FORMAT (one record per line, '#' comments ignored):\n"
                                            "  fixture : homeTeam,homePos,homeOdds,drawOdds,awayOdds,awayPos,awayTeam\n"
-                                           "  sample  : <fixture>,result     where result is 1 (home) 2 (draw) 3 (away)\n";
+                                           "  sample  : <fixture>,result     where result is 1 (home) 2 (draw) 3 (away)\n"
+                                            "  team ids identify the fixture only; the model learns from the five\n"
+                                            "  non-team fields (positions and odds).\n";
   }
 
   /// Deterministic shuffle + split for holdout evaluation.

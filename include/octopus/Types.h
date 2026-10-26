@@ -17,6 +17,12 @@
 
   A training sample is that vector plus the actual outcome (1 = home, 2 = draw,
   3 = away).
+
+  The team ids are part of the record so that a fixture can be identified (and
+  displayed) - they are *not* model input. A team id is a label, not a quantity:
+  feeding it to the SVM would imply that team 7 is "more" than team 6 and is
+  "twice" team 3. The model therefore learns from the five remaining features
+  (see kModelFeatureCount / toModelFeatures).
 */
 
 #include <array>
@@ -27,9 +33,14 @@
 
 namespace octopus
 {
-  /// Number of features per fixture. Kept explicit because the model, the data
-  /// loader and the HTTP layer all have to agree on it.
+  /// Number of features per fixture record. Kept explicit because the data
+  /// loader and the HTTP layer all have to agree on it. This is the on-disk /
+  /// on-the-wire size and includes the team ids.
   constexpr std::size_t kFeatureCount = 7;
+
+  /// Number of features the model actually learns from: home position, home
+  /// odds, draw odds, away odds and away position. The team ids are excluded.
+  constexpr std::size_t kModelFeatureCount = 5;
 
   /// Named indices into the feature vector. Use these instead of magic numbers.
   enum FeatureIndex : std::size_t
@@ -43,6 +54,11 @@ namespace octopus
     kAwayTeam = 6
   };
 
+  /// Index of each model feature within the fixture record, in model input
+  /// order. Team ids are deliberately absent.
+  inline constexpr std::array<std::size_t, kModelFeatureCount> kModelFeatureIndices = {
+      kHomePosition, kHomeOdds, kDrawOdds, kAwayOdds, kAwayPosition};
+
   /// Outcome codes. These deliberately match the original Octopus convention
   /// (1/2/3 rather than 0/1/2) and double as the model's class labels.
   enum class Outcome : uint8_t
@@ -52,8 +68,20 @@ namespace octopus
     Away = 3
   };
 
-  /// A single fixture's feature vector.
+  /// A single fixture's feature vector (the full record, team ids included).
   using FeatureVector = std::array<double, kFeatureCount>;
+
+  /// The subset of a fixture record fed to the model (no team ids).
+  using ModelFeatureVector = std::array<double, kModelFeatureCount>;
+
+  /// Extract the model input (positions and odds only) from a fixture record.
+  inline ModelFeatureVector toModelFeatures(const FeatureVector &features)
+  {
+    ModelFeatureVector out{};
+    for (std::size_t i = 0; i < kModelFeatureCount; ++i)
+      out[i] = features[kModelFeatureIndices[i]];
+    return out;
+  }
 
   /// A labelled training sample (features + actual result).
   struct Sample

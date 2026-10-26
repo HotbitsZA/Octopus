@@ -452,8 +452,8 @@ namespace octopusui
       const double homeOdds = features[octopus::kHomeOdds];
       const double drawOdds = features[octopus::kDrawOdds];
       const double awayOdds = features[octopus::kAwayOdds];
-      if (homeOdds <= 1.0 || drawOdds <= 1.0 || awayOdds <= 1.0)
-        throw std::runtime_error("decimal odds have to be greater than 1.0");
+      if (homeOdds <= 0.0 || drawOdds <= 0.0 || awayOdds <= 0.0)
+        throw std::runtime_error("decimal odds have to be positive");
     }
   } // namespace
 

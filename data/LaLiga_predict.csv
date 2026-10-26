@@ -1,0 +1,4 @@
+# pending fixtures for LaLiga (added by OctopusUI)
+# feed to: octopus predict --model LaLiga.model --fixtures /Users/phelelanicwele/HotBits/OctopusPortable/OctopusUI/../data/LaLiga_predict.csv --teams /Users/phelelanicwele/HotBits/OctopusPortable/OctopusUI/../data/LaLiga_teams.csv
+# homeTeam,homePos,homeOdds,drawOdds,awayOdds,awayPos,awayTeam
+18,6,0.93,2.4,3.6,11,13
