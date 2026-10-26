@@ -59,26 +59,33 @@ namespace octopus
     /// Mean squared norm of the *standardised* features. After per-feature
     /// standardisation every non-constant feature contributes exactly 1, so the
     /// result is roughly the number of informative features. It is used to scale
-    /// the automatically chosen search ranges.
+    /// the automatically chosen search ranges. Only the model input counts: the
+    /// team ids are not features the SVM sees.
     double standardisedMeanSquaredNorm(const std::vector<Sample> &samples)
     {
       if (samples.empty())
-        return (double)kFeatureCount;
+        return (double)kModelFeatureCount;
 
-      std::array<double, kFeatureCount> mean{};
-      std::array<double, kFeatureCount> var{};
+      std::array<double, kModelFeatureCount> mean{};
+      std::array<double, kModelFeatureCount> var{};
       for (const auto &s : samples)
-        for (std::size_t j = 0; j < kFeatureCount; ++j)
-          mean[j] += s.features[j];
+      {
+        const ModelFeatureVector x = toModelFeatures(s.features);
+        for (std::size_t j = 0; j < kModelFeatureCount; ++j)
+          mean[j] += x[j];
+      }
       for (double &m : mean)
         m /= (double)samples.size();
 
       for (const auto &s : samples)
-        for (std::size_t j = 0; j < kFeatureCount; ++j)
+      {
+        const ModelFeatureVector x = toModelFeatures(s.features);
+        for (std::size_t j = 0; j < kModelFeatureCount; ++j)
         {
-          const double d = s.features[j] - mean[j];
+          const double d = x[j] - mean[j];
           var[j] += d * d;
         }
+      }
 
       double nnz = 0.0;
       for (double v : var)

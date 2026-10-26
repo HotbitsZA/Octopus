@@ -1,0 +1,3 @@
+# pending fixtures for Bundesliga (added by OctopusUI)
+# feed to: octopus predict --model Bundesliga.model --fixtures /Users/phelelanicwele/HotBits/OctopusPortable/OctopusUI/../data/Bundesliga_predict.csv --teams /Users/phelelanicwele/HotBits/OctopusPortable/OctopusUI/../data/Bundesliga_teams.csv
+# homeTeam,homePos,homeOdds,drawOdds,awayOdds,awayPos,awayTeam

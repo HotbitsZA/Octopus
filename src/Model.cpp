@@ -14,9 +14,12 @@ namespace octopus
 {
   namespace
   {
-    // File header so we can detect obviously wrong files early.
+    // File header so we can detect obviously wrong files early. Version 2
+    // switched the model input from the 7-field record (which included the team
+    // ids) to the 5 non-team features; version 1 models are therefore rejected
+    // rather than silently mis-read.
     constexpr uint32_t kMagic = 0x4F435450u; // "OCTP"
-    constexpr uint32_t kVersion = 1u;
+    constexpr uint32_t kVersion = 2u;
 
     // Below this standard deviation a feature is treated as constant and left
     // unscaled, which avoids dividing by ~0.
@@ -25,23 +28,28 @@ namespace octopus
 
   void Model::fitNormalizer(const std::vector<Sample> &samples)
   {
-    m_mean.set_size(kFeatureCount);
-    m_invStd.set_size(kFeatureCount);
+    m_mean.set_size(kModelFeatureCount);
+    m_invStd.set_size(kModelFeatureCount);
 
-    for (std::size_t j = 0; j < kFeatureCount; ++j)
+    std::vector<ModelFeatureVector> inputs;
+    inputs.reserve(samples.size());
+    for (const auto &s : samples)
+      inputs.push_back(toModelFeatures(s.features));
+
+    for (std::size_t j = 0; j < kModelFeatureCount; ++j)
     {
       double sum = 0.0;
-      for (const auto &s : samples)
-        sum += s.features[j];
-      const double mean = sum / (double)samples.size();
+      for (const auto &x : inputs)
+        sum += x[j];
+      const double mean = sum / (double)inputs.size();
 
       double var = 0.0;
-      for (const auto &s : samples)
+      for (const auto &x : inputs)
       {
-        const double d = s.features[j] - mean;
+        const double d = x[j] - mean;
         var += d * d;
       }
-      var /= (samples.size() > 1) ? (double)(samples.size() - 1) : 1.0;
+      var /= (inputs.size() > 1) ? (double)(inputs.size() - 1) : 1.0;
 
       double sd = std::sqrt(std::max(var, 0.0));
       if (sd < kMinStdDev)
@@ -54,12 +62,15 @@ namespace octopus
 
   Model::sample_type Model::toSample(const FeatureVector &features) const
   {
-    if (m_mean.size() != (long)kFeatureCount || m_invStd.size() != (long)kFeatureCount)
-      throw std::runtime_error("Model: normaliser is not initialised");
+    if (m_mean.size() != (long)kModelFeatureCount || m_invStd.size() != (long)kModelFeatureCount)
+      throw std::runtime_error("Model: normaliser does not match the 5-feature model input");
 
-    sample_type x(kFeatureCount);
-    for (std::size_t j = 0; j < kFeatureCount; ++j)
-      x(j) = (features[j] - m_mean(j)) * m_invStd(j);
+    // Team ids are part of the record but are not model input: drop them before
+    // standardising.
+    const ModelFeatureVector modelFeatures = toModelFeatures(features);
+    sample_type x(kModelFeatureCount);
+    for (std::size_t j = 0; j < kModelFeatureCount; ++j)
+      x(j) = (modelFeatures[j] - m_mean(j)) * m_invStd(j);
     return x;
   }
 
@@ -200,7 +211,15 @@ namespace octopus
     if (magic != kMagic)
       throw std::runtime_error("Model::load: '" + path + "' has a bad magic number");
     if (version != kVersion)
-      throw std::runtime_error("Model::load: '" + path + "' has unsupported version " + std::to_string(version));
+      throw std::runtime_error("Model::load: '" + path + "' has unsupported version " +
+                               std::to_string(version) + " (expected " + std::to_string(kVersion) +
+                               "); retrain it: older models were fitted on the team-id features");
+    if (model.m_mean.size() != (long)kModelFeatureCount ||
+        model.m_invStd.size() != (long)kModelFeatureCount)
+      throw std::runtime_error("Model::load: '" + path + "' has " +
+                               std::to_string((long)model.m_mean.size()) +
+                               " normaliser dimensions, expected " +
+                               std::to_string(kModelFeatureCount));
 
     model.m_trained = true;
     return model;

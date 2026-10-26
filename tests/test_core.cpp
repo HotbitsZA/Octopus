@@ -259,6 +259,55 @@ namespace
     std::remove("test_model.tmp");
   }
 
+  void testModelIgnoresTeamIds()
+  {
+    std::cout << "[Model team ids]\n";
+
+    // The record -> model-input projection keeps the positions and odds and
+    // drops the two team ids.
+    octopus::FeatureVector f{};
+    f[octopus::kHomeTeam] = 7.0;
+    f[octopus::kHomePosition] = 2.0;
+    f[octopus::kHomeOdds] = 1.5;
+    f[octopus::kDrawOdds] = 3.4;
+    f[octopus::kAwayOdds] = 4.5;
+    f[octopus::kAwayPosition] = 5.0;
+    f[octopus::kAwayTeam] = 9.0;
+
+    const octopus::ModelFeatureVector m = octopus::toModelFeatures(f);
+    check(m.size() == octopus::kModelFeatureCount && m[0] == 2.0 && m[1] == 1.5 &&
+              m[2] == 3.4 && m[3] == 4.5 && m[4] == 5.0,
+          "toModelFeatures selects positions and odds only");
+
+    auto samples = makeSynthetic(400);
+    octopus::Model model;
+    octopus::TrainParams params;
+    params.numThreads = 2;
+    params.c = 100.0;
+    params.epsilon = 1e-6;
+    params.maxIterations = 200000;
+    model.train(samples, params);
+
+    // Changing only the team ids must leave the prediction bit-for-bit the same:
+    // ids identify the fixture but are not features the SVM sees.
+    bool identical = true;
+    for (const auto &s : samples)
+    {
+      octopus::FeatureVector swapped = s.features;
+      swapped[octopus::kHomeTeam] = 9999.0;
+      swapped[octopus::kAwayTeam] = -1234.0;
+
+      const auto a = model.predict(s.features);
+      const auto b = model.predict(swapped);
+      if (a.result != b.result)
+        identical = false;
+      for (int k = 1; k <= 3; ++k)
+        if (!nearlyEqual(a.probs[k], b.probs[k], 1e-12))
+          identical = false;
+    }
+    check(identical, "predictions do not depend on the team ids");
+  }
+
   void testPredictorHedge()
   {
     std::cout << "[Predictor]\n";
@@ -346,6 +395,7 @@ int main()
   testTeamMapFuzzy();
   testFixtureIO();
   testModelTrainSaveLoad();
+  testModelIgnoresTeamIds();
   testPredictorHedge();
   testTuner();
 

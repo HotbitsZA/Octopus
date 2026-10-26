@@ -3,9 +3,10 @@
 /**
   Octopus - team name <-> id mapping.
 
-  The canonical model input uses numeric team ids (per the agreed feature
-  format). Human-readable data files may instead use team names; a TeamMap
-  resolves those names to ids at load time.
+  The canonical data record uses numeric team ids (per the agreed feature
+  format) so a fixture can be identified. Those ids are *not* fed to the model:
+  the SVM learns from the positions and odds only. Human-readable data files may
+  instead use team names; a TeamMap resolves those names to ids at load time.
 
   File format (one mapping per line, comma/semicolon/whitespace separated):
 
