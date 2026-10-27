@@ -67,6 +67,25 @@ namespace octopusui
       return fs::is_regular_file(path, ec);
     }
 
+    /// The bundled real-league files store fractional (UK) odds: 0.93 means a
+    /// 0.93 profit per unit staked, i.e. decimal 1.93. A fractional league
+    /// always has at least one price below 1.0 (the favourite), while a
+    /// decimal league does not. That makes a sub-1.0 price a reliable marker
+    /// for the league's convention.
+    bool usesFractionalOdds(const std::string &trainPath, const octopus::TeamMap &teamMap)
+    {
+      if (!fileExists(trainPath))
+        return false;
+      for (const auto &sample : octopus::loadSamples(trainPath, &teamMap))
+      {
+        if (sample.features[octopus::kHomeOdds] < 1.0 ||
+            sample.features[octopus::kDrawOdds] < 1.0 ||
+            sample.features[octopus::kAwayOdds] < 1.0)
+          return true;
+      }
+      return false;
+    }
+
     /// Capitalise a single word unless it looks like an acronym we want to
     /// keep ("FC", "AC", "SV", "PSG", ...).
     std::string prettifyWord(const std::string &word)
@@ -176,42 +195,36 @@ namespace octopusui
 
     for (const auto &prediction : predictions)
     {
+      // Rank the model's own predictions only. Never look at the other two
+      // outcomes of the match: a fixture the model calls a home win must not
+      // show up as an away-win pick just because the away odds are generous.
+      if (prediction.primary < 1 || prediction.primary > 3)
+        continue;
+
       const std::array<double, 3> probabilities{
           prediction.pHome, prediction.pDraw, prediction.pAway};
       const std::array<double, 3> odds{
           prediction.homeOdds, prediction.drawOdds, prediction.awayOdds};
+      const std::size_t i = static_cast<std::size_t>(prediction.primary - 1);
 
-      // The three outcomes of one match are mutually exclusive, so keep only
-      // the best one per fixture before ranking the fixtures against each other.
-      bool hasCandidate = false;
-      BestPick best;
-      for (std::size_t i = 0; i < 3; ++i)
-      {
-        if (!(odds[i] > 0.0) || !(probabilities[i] >= 0.0) ||
-            !std::isfinite(probabilities[i]))
-          continue;
+      if (!(odds[i] > 0.0) || !(probabilities[i] >= 0.0) ||
+          !std::isfinite(probabilities[i]))
+        continue;
 
-        BestPick candidate;
-        candidate.fixtureIndex = prediction.index;
-        candidate.homeName = prediction.homeName;
-        candidate.awayName = prediction.awayName;
-        candidate.outcome = static_cast<int>(i + 1);
-        candidate.probability = probabilities[i];
-        candidate.odds = odds[i];
-        candidate.expectedValue = candidate.probability * candidate.odds;
-        candidate.score = candidate.probability * candidate.expectedValue;
+      const double decimalOdds =
+          prediction.fractionalOdds ? odds[i] + 1.0 : odds[i];
 
-        if (!hasCandidate || candidate.score > best.score ||
-            (candidate.score == best.score &&
-             candidate.probability > best.probability))
-        {
-          best = candidate;
-          hasCandidate = true;
-        }
-      }
-
-      if (hasCandidate)
-        candidates.push_back(best);
+      BestPick candidate;
+      candidate.fixtureIndex = prediction.index;
+      candidate.homeName = prediction.homeName;
+      candidate.awayName = prediction.awayName;
+      candidate.outcome = static_cast<int>(i + 1);
+      candidate.probability = probabilities[i];
+      candidate.odds = odds[i];
+      candidate.decimalOdds = decimalOdds;
+      candidate.expectedValue = candidate.probability * decimalOdds - 1.0;
+      candidate.score = candidate.probability * candidate.expectedValue;
+      candidates.push_back(candidate);
     }
 
     std::sort(candidates.begin(), candidates.end(),
@@ -694,6 +707,10 @@ namespace octopusui
     if (pending.features.empty())
       throw std::runtime_error("no pending fixtures for '" + league + "'");
 
+    // Fractional and decimal prices are both stored as plain numbers. Detect
+    // the league's convention once so the pick valuation is meaningful.
+    const bool fractionalOdds = usesFractionalOdds(paths.train, teamMap);
+
     const octopus::Model model = octopus::Model::load(paths.model);
     const octopus::Predictor predictor(model, hedgeMargin);
 
@@ -711,6 +728,7 @@ namespace octopusui
       prediction.homeOdds = pending.features[i][octopus::kHomeOdds];
       prediction.drawOdds = pending.features[i][octopus::kDrawOdds];
       prediction.awayOdds = pending.features[i][octopus::kAwayOdds];
+      prediction.fractionalOdds = fractionalOdds;
       prediction.hedge = result.hedge;
       teamMap.tryName(static_cast<int>(pending.features[i][octopus::kHomeTeam]), prediction.homeName);
       teamMap.tryName(static_cast<int>(pending.features[i][octopus::kAwayTeam]), prediction.awayName);

@@ -401,6 +401,7 @@ namespace octopusui
         entry["homeOdds"] = prediction.homeOdds;
         entry["drawOdds"] = prediction.drawOdds;
         entry["awayOdds"] = prediction.awayOdds;
+        entry["fractionalOdds"] = prediction.fractionalOdds;
         entry["hedge"] = prediction.hedge;
         list.append(entry);
       }
@@ -417,6 +418,7 @@ namespace octopusui
         entry["outcome"] = pick.outcome;
         entry["probability"] = pick.probability;
         entry["odds"] = pick.odds;
+        entry["decimalOdds"] = pick.decimalOdds;
         entry["expectedValue"] = pick.expectedValue;
         entry["score"] = pick.score;
         picks.append(entry);

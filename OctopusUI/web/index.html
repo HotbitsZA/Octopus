@@ -126,11 +126,13 @@
               <span class="badge">value &times; probability</span>
             </div>
             <p class="hint">
-              The three strongest bets in this league from the latest prediction.
+              The three strongest of the model's own predictions for this league.
               Value is the expected profit per unit staked
-              (<code>probability &times; odds &minus; 1</code>), weighted by the
+              (<code>probability &times; decimal odds &minus; 1</code>, with
+              fractional prices converted by adding 1), weighted by the
               probability, so a confident pick beats a long shot with the same
-              headline value. At most one outcome per match.
+              headline value. Only the outcome the model predicted for each
+              match is considered.
             </p>
             <div id="best-picks" class="pick-list"></div>
             <p id="best-picks-empty" class="hint">Run a prediction to rank the picks.</p>
@@ -200,13 +202,13 @@
                 <input id="manual-home-pos" type="number" min="1" step="1" value="1" required>
               </label>
               <label>Home odds
-                <input id="manual-home-odds" type="number" min="1.01" step="0.01" value="2.00" required>
+                <input id="manual-home-odds" type="number" min="0.01" step="0.01" value="2.00" required>
               </label>
               <label>Draw odds
-                <input id="manual-draw-odds" type="number" min="1.01" step="0.01" value="3.50" required>
+                <input id="manual-draw-odds" type="number" min="0.01" step="0.01" value="3.50" required>
               </label>
               <label>Away odds
-                <input id="manual-away-odds" type="number" min="1.01" step="0.01" value="4.00" required>
+                <input id="manual-away-odds" type="number" min="0.01" step="0.01" value="4.00" required>
               </label>
               <label>Away position
                 <input id="manual-away-pos" type="number" min="1" step="1" value="1" required>

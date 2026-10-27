@@ -496,6 +496,10 @@ function renderBestPicks() {
     metrics.className = 'pick-metrics';
     metrics.appendChild(pickMetric('probability', number(pick.probability * 100, 1) + '%'));
     metrics.appendChild(pickMetric('odds', number(pick.odds, 2)));
+    const decimal = Number(pick.decimalOdds);
+    if (isFinite(decimal) && Math.abs(decimal - Number(pick.odds)) > 1e-9) {
+      metrics.appendChild(pickMetric('decimal', number(decimal, 2)));
+    }
     const value = Number(pick.expectedValue) * 100;
     metrics.appendChild(pickMetric('value', (value >= 0 ? '+' : '') + number(value, 1) + '%',
                                    value >= 0 ? 'positive' : 'negative'));
