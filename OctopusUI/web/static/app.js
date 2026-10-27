@@ -12,6 +12,7 @@ const state = {
   teams: [],
   fixtures: [],
   predictions: [],
+  bestPicks: [],
   trainingTotal: 0,
   trainingOffset: null, // null -> show the newest rows
   trainingLimit: 25,
@@ -127,6 +128,8 @@ async function selectLeague(name) {
   state.league = name;
   state.trainingOffset = null;
   state.predictions = [];
+  state.bestPicks = [];
+  renderPredictions();
   renderLeagues();
   await refreshLeague();
 }
@@ -427,6 +430,7 @@ async function runPrediction() {
       body: JSON.stringify({ hedge: Number($('hedge-margin').value) }),
     });
     state.predictions = payload.predictions || [];
+    state.bestPicks = payload.bestPicks || [];
     renderPredictions();
     toast('Predictions written to ' + payload.path, 'success');
   } catch (error) {
@@ -437,7 +441,78 @@ async function runPrediction() {
   }
 }
 
+function selectionLabel(pick) {
+  if (pick.outcome === 2) return 'Draw';
+  return (pick.outcome === 1 ? pick.home : pick.away) + ' win';
+}
+
+function pickMetric(label, value, className) {
+  const metric = document.createElement('span');
+  metric.className = 'pick-metric' + (className ? ' ' + className : '');
+  const caption = document.createElement('span');
+  caption.className = 'pick-metric-label';
+  caption.textContent = label;
+  const amount = document.createElement('strong');
+  amount.textContent = value;
+  metric.appendChild(caption);
+  metric.appendChild(amount);
+  return metric;
+}
+
+function renderBestPicks() {
+  const list = $('best-picks');
+  clear(list);
+
+  const picks = state.bestPicks || [];
+  const empty = $('best-picks-empty');
+  empty.textContent = state.predictions.length
+    ? 'No pick could be ranked for these fixtures.'
+    : 'Run a prediction to rank the picks.';
+  empty.classList.toggle('hidden', picks.length > 0);
+
+  picks.forEach((pick, i) => {
+    const card = document.createElement('div');
+    card.className = 'pick';
+
+    const rank = document.createElement('div');
+    rank.className = 'pick-rank';
+    rank.textContent = String(i + 1);
+    card.appendChild(rank);
+
+    const body = document.createElement('div');
+    body.className = 'pick-body';
+
+    const match = document.createElement('div');
+    match.className = 'pick-match';
+    match.textContent = pick.home + ' vs ' + pick.away;
+    body.appendChild(match);
+
+    const selection = document.createElement('div');
+    selection.className = 'pick-selection ' + outcomeClass(pick.outcome);
+    selection.textContent = selectionLabel(pick);
+    body.appendChild(selection);
+
+    const metrics = document.createElement('div');
+    metrics.className = 'pick-metrics';
+    metrics.appendChild(pickMetric('probability', number(pick.probability * 100, 1) + '%'));
+    metrics.appendChild(pickMetric('odds', number(pick.odds, 2)));
+    const decimal = Number(pick.decimalOdds);
+    if (isFinite(decimal) && Math.abs(decimal - Number(pick.odds)) > 1e-9) {
+      metrics.appendChild(pickMetric('decimal', number(decimal, 2)));
+    }
+    const value = Number(pick.expectedValue) * 100;
+    metrics.appendChild(pickMetric('value', (value >= 0 ? '+' : '') + number(value, 1) + '%',
+                                   value >= 0 ? 'positive' : 'negative'));
+    body.appendChild(metrics);
+
+    card.appendChild(body);
+    list.appendChild(card);
+  });
+}
+
 function renderPredictions() {
+  renderBestPicks();
+
   const body = $('predictions-table').querySelector('tbody');
   clear(body);
   $('predictions-empty').classList.toggle('hidden', state.predictions.length > 0);

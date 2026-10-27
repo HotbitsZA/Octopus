@@ -212,6 +212,17 @@ DROGON_TEST(ApiTrainAndPredict)
   CHECK(predicted.json["predictions"][0]["result"].asInt() >= 1);
   CHECK(predicted.json["predictions"][0]["result"].asInt() <= 3);
 
+  REQUIRE(predicted.json["bestPicks"].size() == 1);
+  const Json::Value &pick = predicted.json["bestPicks"][0];
+  CHECK(pick["rank"].asInt() == 1);
+  CHECK(pick["home"].asString() == "ALPHA");
+  // The pick has to be the prediction, not another outcome of the fixture.
+  CHECK(pick["outcome"].asInt() == predicted.json["predictions"][0]["result"].asInt());
+  CHECK(pick["probability"].asDouble() > 0.0);
+  CHECK(pick["odds"].asDouble() > 0.0);
+  CHECK(pick["expectedValue"].asDouble() ==
+        pick["probability"].asDouble() * pick["odds"].asDouble() - 1.0);
+
   const auto written = league.read("_predictions.csv");
   CHECK(written.find("1,3,1.9,3.5,4.2,5,2") != std::string::npos);
 }

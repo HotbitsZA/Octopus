@@ -111,6 +111,28 @@ octopus predict --model EPL.model \
 Recording a result moves the row from `<League>_predict.csv` into
 `<League>_train.csv`.
 
+### Top picks
+
+After a prediction run the Predictions tab ranks the three strongest of the
+model's own predictions for that league. Only the outcome the model predicted
+for each fixture is a candidate, so a fixture predicted as a home win can never
+show up as an away-win pick:
+
+* **value** is the expected profit per unit staked:
+  `probability * decimal odds - 1`;
+* **score** is that value weighted by the probability:
+  `probability * value`. A confident pick therefore beats a long shot with the
+  same headline value.
+
+The bundled real-league files store fractional (UK) odds, where `0.93` means
+decimal `1.93`; the sample file uses decimal odds. A league is treated as
+fractional when any price in its training data is below `1.0`, and the ranking
+converts its prices with `decimal = odds + 1` before computing the value.
+
+The predicted fixtures are ranked and the top three shown. The same ranking is
+written as `# pick ...` comments at the top of `<League>_predictions.csv`; the
+data rows are unchanged.
+
 ## The API
 
 Everything the front end does is available as JSON as well.
@@ -128,13 +150,33 @@ Everything the front end does is available as JSON as well.
 | `POST` | `/api/leagues/{league}/train` | train the league model |
 | `POST` | `/api/leagues/{league}/predict` | predict the pending fixtures |
 
-A fixture is posted like this:
+A fixture is posted like this (odds must be positive):
 
 ```json
 {
   "homeId": 1, "awayId": 2,
   "homePos": 3, "homeOdds": 1.90, "drawOdds": 3.50, "awayOdds": 4.20,
   "awayPos": 5
+}
+```
+
+The prediction response contains the per-fixture predictions, the ranked picks
+and the path of the written file:
+
+```json
+{
+  "predictions": [
+    { "index": 0, "home": "ARSENAL", "away": "ASTON_VILLA", "result": 1,
+      "probHome": 0.53, "probDraw": 0.24, "probAway": 0.23,
+      "homeOdds": 0.9, "drawOdds": 2.5, "awayOdds": 3.2,
+      "fractionalOdds": true, "hedge": "" }
+  ],
+  "bestPicks": [
+    { "rank": 1, "index": 0, "home": "ARSENAL", "away": "ASTON_VILLA",
+      "outcome": 1, "probability": 0.53, "odds": 0.9, "decimalOdds": 1.9,
+      "expectedValue": 0.007, "score": 0.0037 }
+  ],
+  "path": "/path/to/data/EPL_predictions.csv"
 }
 ```
 

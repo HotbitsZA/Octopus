@@ -91,8 +91,39 @@ namespace octopusui
     double pHome = 0.0;
     double pDraw = 0.0;
     double pAway = 0.0;
+    double homeOdds = 0.0; ///< the odds exactly as stored in the fixture file
+    double drawOdds = 0.0;
+    double awayOdds = 0.0;
+    /// True when the league stores fractional (UK) odds, e.g. 0.93 rather than
+    /// the decimal 1.93. The bundled real-league files do; the sample does not.
+    bool fractionalOdds = false;
     std::string hedge; ///< "12", "13", "23" or empty
   };
+
+  /// One recommended bet: an outcome of a predicted fixture.
+  struct BestPick
+  {
+    std::size_t fixtureIndex = 0; ///< index of the fixture in the pending file
+    std::string homeName;
+    std::string awayName;
+    int outcome = 0;         ///< 1 home, 2 draw, 3 away
+    double probability = 0.0;
+    double odds = 0.0;        ///< the odds exactly as stored in the fixture file
+    double decimalOdds = 0.0; ///< payout odds used for the value (1 + odds if fractional)
+    double expectedValue = 0.0; ///< expected profit per unit staked: p * decimalOdds - 1
+    double score = 0.0;      ///< probability-weighted value: p * expectedValue
+  };
+
+  /// Rank the best `count` predictions of a league.
+  ///
+  /// Only the outcome the model actually predicted for a fixture (`primary`) is
+  /// a candidate: this ranks the predictions, it never proposes a different
+  /// outcome. Value for money is the expected profit per unit staked
+  /// (`p * decimalOdds - 1`), weighted by the model probability, so a
+  /// confident pick beats a long shot with the same headline value. Fractional
+  /// odds are converted to decimal (`odds + 1`) before the value is computed.
+  std::vector<BestPick> bestPicks(const std::vector<FixturePrediction> &predictions,
+                                  std::size_t count = 3);
 
   /// Result of a training run.
   struct TrainReport

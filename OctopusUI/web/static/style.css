@@ -265,6 +265,103 @@ code {
   font-size: 12px;
 }
 
+/* ------------------------------------------------------------ picks */
+.pick-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin: 10px 0 4px;
+}
+
+.pick {
+  display: flex;
+  gap: 12px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+
+.pick-rank {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  border: 1px solid rgba(76, 141, 255, 0.4);
+  color: #a9c8ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.pick-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pick-match {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pick-selection {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pick-selection.home {
+  color: var(--home);
+}
+
+.pick-selection.draw {
+  color: var(--draw);
+}
+
+.pick-selection.away {
+  color: var(--away);
+}
+
+.pick-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.pick-metric {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.pick-metric-label {
+  color: var(--muted);
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+
+.pick-metric strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.pick-metric.positive strong {
+  color: var(--home);
+}
+
+.pick-metric.negative strong {
+  color: var(--away);
+}
+
 /* ------------------------------------------------------------ forms */
 .grid-form {
   display: grid;
