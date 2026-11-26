@@ -3,6 +3,7 @@
 #include <json/json.h>
 
 #include <cstdlib>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -238,6 +239,75 @@ namespace octopusui
       }
 
       const auto fixture = store().addFixture(league, features);
+      Json::Value body;
+      body["fixture"] = fixtureJson(fixture);
+      body["path"] = store().leagueInfo(league).predictPath;
+      callback(drogon::HttpResponse::newHttpJsonResponse(body)); });
+  }
+
+  void OctopusController::updateFixtureOdds(const drogon::HttpRequestPtr &req,
+                                            std::function<void(const drogon::HttpResponsePtr &)> &&callback,
+                                            std::string league,
+                                            int index)
+  {
+    handle(callback, [&]()
+           {
+      if (index < 0)
+      {
+        callback(jsonError("the fixture index has to be positive"));
+        return;
+      }
+
+      const auto json = req->getJsonObject();
+      if (!json)
+      {
+        callback(jsonError("the request body has to be a JSON object"));
+        return;
+      }
+
+      // Only the three prices can change. Teams and positions would need a
+      // different workflow (a new fixture), so they are deliberately ignored.
+      std::optional<double> homeOdds;
+      std::optional<double> drawOdds;
+      std::optional<double> awayOdds;
+      std::string error;
+      double value = 0.0;
+      if (json->isMember("homeOdds"))
+      {
+        if (!readNumber(*json, "homeOdds", value, error))
+        {
+          callback(jsonError(error));
+          return;
+        }
+        homeOdds = value;
+      }
+      if (json->isMember("drawOdds"))
+      {
+        if (!readNumber(*json, "drawOdds", value, error))
+        {
+          callback(jsonError(error));
+          return;
+        }
+        drawOdds = value;
+      }
+      if (json->isMember("awayOdds"))
+      {
+        if (!readNumber(*json, "awayOdds", value, error))
+        {
+          callback(jsonError(error));
+          return;
+        }
+        awayOdds = value;
+      }
+
+      if (!homeOdds && !drawOdds && !awayOdds)
+      {
+        callback(jsonError("at least one of 'homeOdds', 'drawOdds' or 'awayOdds' is required"));
+        return;
+      }
+
+      const auto fixture = store().updateFixtureOdds(
+          league, static_cast<std::size_t>(index), homeOdds, drawOdds, awayOdds);
       Json::Value body;
       body["fixture"] = fixtureJson(fixture);
       body["path"] = store().leagueInfo(league).predictPath;

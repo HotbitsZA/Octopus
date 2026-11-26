@@ -73,5 +73,6 @@ namespace octopusui::test
 
   HttpReply get(const std::string &path);
   HttpReply post(const std::string &path, const std::string &body);
+  HttpReply put(const std::string &path, const std::string &body);
   HttpReply del(const std::string &path);
 } // namespace octopusui::test

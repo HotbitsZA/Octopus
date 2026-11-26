@@ -143,6 +143,7 @@ Everything the front end does is available as JSON as well.
 | `GET` | `/api/leagues/{league}/teams` | the teams of a league |
 | `GET` | `/api/leagues/{league}/fixtures` | the pending fixtures |
 | `POST` | `/api/leagues/{league}/fixtures` | add a pending fixture |
+| `PUT` / `PATCH` | `/api/leagues/{league}/fixtures/{index}` | edit the odds of a pending fixture |
 | `DELETE` | `/api/leagues/{league}/fixtures/{index}` | drop a pending fixture |
 | `POST` | `/api/leagues/{league}/results` | record the result of a fixture |
 | `POST` | `/api/leagues/{league}/results/manual` | append a finished match |
@@ -159,6 +160,20 @@ A fixture is posted like this (odds must be positive):
   "awayPos": 5
 }
 ```
+
+Odds often move after a fixture has been added. Send a `PUT` (or `PATCH`) to the
+fixture index with any subset of the three prices; the others are left alone and
+the row is rewritten in place in `<League>_predict.csv`:
+
+```sh
+curl -X PUT http://localhost:5555/api/leagues/EPL/fixtures/0 \
+  -H 'Content-Type: application/json' \
+  -d '{"homeOdds":1.75,"awayOdds":5.20}'
+```
+
+The UI exposes the same operation with the editable odds fields and the
+**Save odds** button in the Pending fixtures table. Teams and positions cannot
+be changed this way - remove the fixture and add it again instead.
 
 The prediction response contains the per-fixture predictions, the ranked picks
 and the path of the written file:
