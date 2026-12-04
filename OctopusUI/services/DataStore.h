@@ -19,6 +19,7 @@
 
 #include <cstddef>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -159,6 +160,15 @@ namespace octopusui
 
     /// Add a pending fixture. Throws std::runtime_error on invalid input.
     FixtureInfo addFixture(const std::string &league, const octopus::FeatureVector &features);
+
+    /// Change the odds of a pending fixture. Only the supplied odds are
+    /// changed; absent values keep the price already in the file. Throws
+    /// std::runtime_error on an invalid index or non-positive odds.
+    FixtureInfo updateFixtureOdds(const std::string &league,
+                                  std::size_t index,
+                                  std::optional<double> homeOdds,
+                                  std::optional<double> drawOdds,
+                                  std::optional<double> awayOdds);
 
     /// Drop a pending fixture.
     void removeFixture(const std::string &league, std::size_t index);

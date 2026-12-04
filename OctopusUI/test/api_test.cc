@@ -10,6 +10,7 @@
 #include <drogon/drogon.h>
 #include <drogon/drogon_test.h>
 
+#include <cmath>
 #include <string>
 
 #include "test_env.h"
@@ -29,7 +30,7 @@ DROGON_TEST(ApiRoutesAreRegistered)
   // The route table has to contain the API. When it is empty every request
   // is answered with a 404 and the front end is empty.
   const auto routes = drogon::app().getHandlersInfo();
-  REQUIRE(routes.size() >= 10);
+  REQUIRE(routes.size() >= 12);
 
   bool found = false;
   for (const auto &route : routes)
@@ -108,6 +109,101 @@ DROGON_TEST(ApiAddFixture)
   REQUIRE(listed.hasJson);
   CHECK(listed.json["fixtures"].size() == 1);
   CHECK(listed.json["fixtures"][0]["home"].asString() == "ALPHA");
+}
+
+DROGON_TEST(ApiUpdateFixtureOdds)
+{
+  TempLeague league;
+  const std::string path = "/api/leagues/" + league.name() + "/fixtures";
+  octopusui::test::post(path, fixtureJson);
+  octopusui::test::post(path, fixtureJson);
+
+  const auto reply =
+      octopusui::test::put(path + "/0", "{\"homeOdds\":2.10,\"awayOdds\":4.75}");
+  CHECK(reply.result == drogon::ReqResult::Ok);
+  CHECK(reply.status == drogon::k200OK);
+  REQUIRE(reply.hasJson);
+  REQUIRE(reply.json["fixture"].isObject());
+  CHECK(reply.json["fixture"]["index"].asInt() == 0);
+  CHECK(reply.json["fixture"]["home"].asString() == "ALPHA");
+  CHECK(std::fabs(reply.json["fixture"]["homeOdds"].asDouble() - 2.10) < 1e-9);
+  CHECK(std::fabs(reply.json["fixture"]["drawOdds"].asDouble() - 3.50) < 1e-9);
+  CHECK(std::fabs(reply.json["fixture"]["awayOdds"].asDouble() - 4.75) < 1e-9);
+  CHECK(reply.json["path"].asString().find(league.name() + "_predict.csv") !=
+        std::string::npos);
+
+  const auto pending = league.read("_predict.csv");
+  CHECK(pending.find("1,3,2.1,3.5,4.75,5,2") != std::string::npos);
+
+  const auto listed = octopusui::test::get(path);
+  REQUIRE(listed.hasJson);
+  REQUIRE(listed.json["fixtures"].size() == 2);
+  CHECK(std::fabs(listed.json["fixtures"][0]["awayOdds"].asDouble() - 4.75) < 1e-9);
+  CHECK(std::fabs(listed.json["fixtures"][1]["homeOdds"].asDouble() - 1.90) < 1e-9);
+
+  // Numeric strings are accepted, just like when adding a fixture.
+  const auto stringOdds =
+      octopusui::test::put(path + "/1", "{\"drawOdds\":\"2.80\"}");
+  CHECK(stringOdds.status == drogon::k200OK);
+  CHECK(std::fabs(stringOdds.json["fixture"]["drawOdds"].asDouble() - 2.80) < 1e-9);
+}
+
+DROGON_TEST(ApiUpdateFixtureOddsErrors)
+{
+  TempLeague league;
+  const std::string path = "/api/leagues/" + league.name() + "/fixtures";
+  octopusui::test::post(path, fixtureJson);
+
+  const auto notJson = octopusui::test::put(path + "/0", "not json");
+  CHECK(notJson.status == drogon::k400BadRequest);
+
+  const auto nothing = octopusui::test::put(path + "/0", "{}");
+  CHECK(nothing.status == drogon::k400BadRequest);
+  REQUIRE(nothing.hasJson);
+  CHECK(nothing.json["error"].asString().find("homeOdds") != std::string::npos);
+
+  const auto badOdds = octopusui::test::put(path + "/0", "{\"homeOdds\":0}");
+  CHECK(badOdds.status == drogon::k400BadRequest);
+  REQUIRE(badOdds.hasJson);
+  CHECK(badOdds.json["error"].asString() == "decimal odds have to be greater than 0.0");
+
+  const auto noFixture =
+      octopusui::test::put(path + "/99", "{\"homeOdds\":2.0}");
+  CHECK(noFixture.status == drogon::k400BadRequest);
+  REQUIRE(noFixture.hasJson);
+  CHECK(noFixture.json["error"].asString() == "no such fixture (index 99)");
+
+  // None of the failed requests changed the stored price.
+  const auto listed = octopusui::test::get(path);
+  REQUIRE(listed.hasJson);
+  CHECK(std::fabs(listed.json["fixtures"][0]["homeOdds"].asDouble() - 1.90) < 1e-9);
+}
+
+DROGON_TEST(ApiPredictionUsesUpdatedOdds)
+{
+  TempLeague league;
+  const std::string path = "/api/leagues/" + league.name() + "/fixtures";
+  octopusui::test::post(path, fixtureJson);
+  CHECK(octopusui::test::post("/api/leagues/" + league.name() + "/train", "{}")
+            .status == drogon::k200OK);
+
+  CHECK(octopusui::test::put(path + "/0", "{\"homeOdds\":2.75}").status ==
+        drogon::k200OK);
+
+  const auto predicted =
+      octopusui::test::post("/api/leagues/" + league.name() + "/predict", "{\"hedge\":0.1}");
+  REQUIRE(predicted.hasJson);
+  REQUIRE(predicted.json["predictions"].size() == 1);
+  CHECK(std::fabs(predicted.json["predictions"][0]["homeOdds"].asDouble() - 2.75) < 1e-9);
+  CHECK(league.read("_predictions.csv").find("1,3,2.75,3.5,4.2,5,2") !=
+        std::string::npos);
+
+  const Json::Value &picks = predicted.json["bestPicks"];
+  if (predicted.json["predictions"][0]["result"].asInt() == 1)
+  {
+    REQUIRE(picks.size() == 1);
+    CHECK(std::fabs(picks[0]["odds"].asDouble() - 2.75) < 1e-9);
+  }
 }
 
 DROGON_TEST(ApiDeleteFixture)

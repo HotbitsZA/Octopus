@@ -562,6 +562,54 @@ namespace octopusui
     return info;
   }
 
+  FixtureInfo DataStore::updateFixtureOdds(const std::string &league,
+                                           std::size_t index,
+                                           std::optional<double> homeOdds,
+                                           std::optional<double> drawOdds,
+                                           std::optional<double> awayOdds)
+  {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const auto paths = pathsFor(league);
+    const auto teamMap = loadTeamMap(paths.teams);
+    auto pending = readPending(paths.predict, teamMap);
+
+    if (index >= pending.features.size())
+      throw std::runtime_error("no such fixture (index " + std::to_string(index) + ")");
+
+    octopus::FeatureVector features = pending.features[index];
+    if (homeOdds)
+      features[octopus::kHomeOdds] = *homeOdds;
+    if (drawOdds)
+      features[octopus::kDrawOdds] = *drawOdds;
+    if (awayOdds)
+      features[octopus::kAwayOdds] = *awayOdds;
+
+    const std::array<double, 3> prices{
+        features[octopus::kHomeOdds],
+        features[octopus::kDrawOdds],
+        features[octopus::kAwayOdds]};
+    for (const double price : prices)
+    {
+      if (!std::isfinite(price) || price <= 0.0)
+        throw std::runtime_error("decimal odds have to be greater than 0.0");
+    }
+
+    // Replace just this data line: the comments and the order of the other
+    // fixtures stay exactly as they are in the file.
+    pending.lines[pending.dataLines[index]] = octopus::formatFixture(features);
+    pending.features[index] = features;
+    writePending(paths.predict, pending);
+
+    FixtureInfo info;
+    info.index = index;
+    info.features = features;
+    info.homeId = static_cast<int>(features[octopus::kHomeTeam]);
+    info.awayId = static_cast<int>(features[octopus::kAwayTeam]);
+    teamMap.tryName(info.homeId, info.homeName);
+    teamMap.tryName(info.awayId, info.awayName);
+    return info;
+  }
+
   void DataStore::removeFixture(const std::string &league, std::size_t index)
   {
     std::lock_guard<std::mutex> lock(m_mutex);

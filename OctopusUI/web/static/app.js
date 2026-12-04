@@ -152,6 +152,7 @@ async function refreshLeague() {
   $('league-files').textContent = league.predictPath;
   $('fixture-teams-file').textContent = league.teamsPath;
   $('fixture-predict-file').textContent = league.predictPath;
+  $('fixtures-odds-file').textContent = league.predictPath;
   $('predict-model').textContent = league.modelPath;
   $('predict-output').textContent = league.predictionsPath;
   $('train-model-file').textContent = league.modelPath;
@@ -227,6 +228,28 @@ async function loadFixtures() {
   }
 }
 
+function oddsInput(row, value, key, index) {
+  const td = document.createElement('td');
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.min = '0.01';
+  input.step = '0.01';
+  input.required = true;
+  input.className = 'odds-input';
+  // JSON numbers such as 2.1499999999999999 should show up as 2.15.
+  input.value = Number(value).toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
+  input.dataset.odds = key;
+  input.title = 'edit ' + key + ' and save the new odds';
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      saveFixtureOdds(index, row);
+    }
+  });
+  td.appendChild(input);
+  row.appendChild(td);
+}
+
 function renderFixtures() {
   const body = $('fixtures-table').querySelector('tbody');
   clear(body);
@@ -238,9 +261,9 @@ function renderFixtures() {
     cell(row, fixture.index + 1, 'num');
     cell(row, fixture.home);
     cell(row, number(fixture.homePos), 'num');
-    cell(row, number(fixture.homeOdds), 'num');
-    cell(row, number(fixture.drawOdds), 'num');
-    cell(row, number(fixture.awayOdds), 'num');
+    oddsInput(row, fixture.homeOdds, 'homeOdds', fixture.index);
+    oddsInput(row, fixture.drawOdds, 'drawOdds', fixture.index);
+    oddsInput(row, fixture.awayOdds, 'awayOdds', fixture.index);
     cell(row, number(fixture.awayPos), 'num');
     cell(row, fixture.away);
 
@@ -259,6 +282,15 @@ function renderFixtures() {
     row.appendChild(resultCell);
 
     const actions = document.createElement('td');
+    actions.className = 'fixture-actions';
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'ghost save-odds';
+    save.textContent = 'Save odds';
+    save.title = 'write the edited odds to the pending file';
+    save.addEventListener('click', () => saveFixtureOdds(fixture.index, row));
+    actions.appendChild(save);
+
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'icon-button';
@@ -289,6 +321,31 @@ async function addFixture(event) {
       body: JSON.stringify(payload),
     });
     toast('Fixture added to ' + result.path, 'success');
+    await afterChange();
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function saveFixtureOdds(index, row) {
+  const payload = {};
+  let valid = true;
+  row.querySelectorAll('.odds-input').forEach((input) => {
+    const value = Number(input.value);
+    if (!input.value.trim() || !isFinite(value) || value <= 0) valid = false;
+    payload[input.dataset.odds] = value;
+  });
+  if (!valid) {
+    toast('Odds have to be numbers greater than 0', 'error');
+    return;
+  }
+
+  try {
+    await api('/api/leagues/' + encodeURIComponent(state.league) + '/fixtures/' + index, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    toast('Odds updated', 'success');
     await afterChange();
   } catch (error) {
     toast(error.message, 'error');

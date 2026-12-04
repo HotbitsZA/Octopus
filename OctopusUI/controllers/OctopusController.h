@@ -10,6 +10,7 @@
       GET    /api/leagues/{league}/teams         the teams of a league
       GET    /api/leagues/{league}/fixtures      the pending fixtures
       POST   /api/leagues/{league}/fixtures      add a pending fixture
+      PUT    /api/leagues/{league}/fixtures/{i}  edit the odds of a pending fixture
       DELETE /api/leagues/{league}/fixtures/{i}  drop a pending fixture
       POST   /api/leagues/{league}/results       record the result of a fixture
       POST   /api/leagues/{league}/results/manual  append a finished match
@@ -32,6 +33,8 @@ namespace octopusui
     ADD_METHOD_TO(OctopusController::listTeams, "/api/leagues/{league}/teams", drogon::Get);
     ADD_METHOD_TO(OctopusController::listFixtures, "/api/leagues/{league}/fixtures", drogon::Get);
     ADD_METHOD_TO(OctopusController::addFixture, "/api/leagues/{league}/fixtures", drogon::Post);
+    ADD_METHOD_TO(OctopusController::updateFixtureOdds, "/api/leagues/{league}/fixtures/{index}", drogon::Put);
+    ADD_METHOD_TO(OctopusController::updateFixtureOdds, "/api/leagues/{league}/fixtures/{index}", drogon::Patch);
     ADD_METHOD_TO(OctopusController::deleteFixture, "/api/leagues/{league}/fixtures/{index}", drogon::Delete);
     ADD_METHOD_TO(OctopusController::recordResult, "/api/leagues/{league}/results", drogon::Post);
     ADD_METHOD_TO(OctopusController::addManualResult, "/api/leagues/{league}/results/manual", drogon::Post);
@@ -54,6 +57,11 @@ namespace octopusui
     void addFixture(const drogon::HttpRequestPtr &req,
                     std::function<void(const drogon::HttpResponsePtr &)> &&callback,
                     std::string league);
+
+    void updateFixtureOdds(const drogon::HttpRequestPtr &req,
+                           std::function<void(const drogon::HttpResponsePtr &)> &&callback,
+                           std::string league,
+                           int index);
 
     void deleteFixture(const drogon::HttpRequestPtr &req,
                        std::function<void(const drogon::HttpResponsePtr &)> &&callback,

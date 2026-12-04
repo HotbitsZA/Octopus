@@ -225,6 +225,11 @@ namespace octopusui::test
     return request(drogon::Post, path, body);
   }
 
+  HttpReply put(const std::string &path, const std::string &body)
+  {
+    return request(drogon::Put, path, body);
+  }
+
   HttpReply del(const std::string &path)
   {
     return request(drogon::Delete, path);

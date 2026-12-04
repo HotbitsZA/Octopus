@@ -483,6 +483,25 @@ td.num {
   font-variant-numeric: tabular-nums;
 }
 
+.odds-input {
+  width: 86px;
+  min-width: 86px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fixture-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+button.save-odds {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
 .result {
   display: inline-block;
   min-width: 24px;

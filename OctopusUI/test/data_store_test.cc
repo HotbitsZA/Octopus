@@ -12,6 +12,8 @@
 #include <filesystem>
 #include <fstream>
 #include <cmath>
+#include <limits>
+#include <optional>
 #include <string>
 
 #include "services/DataStore.h"
@@ -129,6 +131,43 @@ DROGON_TEST(DataStoreAddFixture)
   CHECK_THROWS(store.addFixture("Test", fixture(1, 3, 1.90, 3.50, 4.20, 5, 1)));
   CHECK_THROWS(store.addFixture("Test", fixture(1, 3, 0.00, 3.50, 4.20, 5, 2)));
   CHECK_THROWS(store.addFixture("Test", fixture(99, 3, 1.90, 3.50, 4.20, 5, 2)));
+}
+
+DROGON_TEST(DataStoreUpdateFixtureOdds)
+{
+  TempLeague league;
+  octopusui::DataStore store(league.path());
+  store.addFixture("Test", fixture(1, 3, 1.90, 3.50, 4.20, 5, 2));
+  store.addFixture("Test", fixture(2, 4, 5.00, 3.50, 1.80, 6, 1));
+
+  // Only the supplied prices change; the draw price and the other fixture stay.
+  const auto updated =
+      store.updateFixtureOdds("Test", 0, 2.10, std::nullopt, 4.75);
+  CHECK(updated.index == 0);
+  CHECK(updated.homeName == "ALPHA");
+  CHECK(updated.features[octopus::kHomeOdds] == 2.10);
+  CHECK(updated.features[octopus::kDrawOdds] == 3.50);
+  CHECK(updated.features[octopus::kAwayOdds] == 4.75);
+
+  const auto pending = store.pendingFixtures("Test");
+  REQUIRE(pending.size() == 2);
+  CHECK(pending[0].features[octopus::kAwayOdds] == 4.75);
+  CHECK(pending[1].features[octopus::kHomeOdds] == 5.00);
+
+  const auto content = league.read("Test_predict.csv");
+  CHECK(content.find("1,3,2.1,3.5,4.75,5,2") != std::string::npos);
+  CHECK(content.find("2,4,5,3.5,1.8,6,1") != std::string::npos);
+  CHECK(content.find("# homeTeam,homePos,homeOdds,drawOdds,awayOdds,awayPos,awayTeam") !=
+        std::string::npos);
+
+  // Invalid updates are rejected without damaging the file.
+  CHECK_THROWS(store.updateFixtureOdds("Test", 99, 2.0, std::nullopt, std::nullopt));
+  CHECK_THROWS(store.updateFixtureOdds("Test", 0, -1.0, std::nullopt, std::nullopt));
+  CHECK_THROWS(store.updateFixtureOdds("Test", 0, std::nullopt, 0.0, std::nullopt));
+  CHECK_THROWS(store.updateFixtureOdds(
+      "Test", 0, std::nullopt, std::nullopt,
+      std::numeric_limits<double>::quiet_NaN()));
+  CHECK(store.pendingFixtures("Test")[0].features[octopus::kHomeOdds] == 2.10);
 }
 
 DROGON_TEST(DataStoreRecordResult)
