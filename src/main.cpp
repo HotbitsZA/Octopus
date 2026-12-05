@@ -19,7 +19,6 @@
 #include <iomanip>
 #include <iostream>
 #include <map>
-#include <random>
 #include <set>
 #include <sstream>
 #include <string>
@@ -147,8 +146,7 @@ namespace
                                            "  --epsilon X      optimiser tolerance (default: 0.001)\n"
                                            "  --max-iter N     max optimiser iterations (default: 10000)\n"
                                            "  --threads N      training threads (default: 4)\n"
-                                           "  --holdout F      fraction held out for evaluation, e.g. 0.2\n"
-                                           "  --seed N         RNG seed for the holdout split (default: 1234)\n"
+                                           "  --holdout F      newest fraction for chronological evaluation (default: 0.2)\n"
                                            "\n"
                                            "TUNE OPTIONS (cross-validate C and epsilon, then train the final model):\n"
                                            "  --data FILE      labelled training CSV (or use --league)\n"
@@ -161,7 +159,7 @@ namespace
                                            "  --epsilon-range MIN:MAX manual tolerance range (default: derived from the data)\n"
                                            "  --max-iter N     iteration budget per candidate (default: 10000)\n"
                                            "  --threads N      threads per candidate (default: 1; >1 makes scores jittery)\n"
-                                           "  --seed N         RNG seed for subsampling and folds (default: 1234)\n"
+                                           "  --seed N         hyper-parameter search seed (default: 1234)\n"
                                            "  --no-final-train report the best params only, save nothing\n"
                                            "  --json           emit JSON instead of a human-readable report\n"
                                            "\n"
@@ -188,32 +186,69 @@ namespace
                                             "  raw ids are not model inputs.\n";
   }
 
-  /// Deterministic shuffle + split for holdout evaluation.
-  void splitHoldout(std::vector<octopus::Sample> &samples, double holdout, uint32_t seed,
-                    std::vector<octopus::Sample> &train, std::vector<octopus::Sample> &test)
+  /// Keep training, calibration and evaluation strictly chronological.
+  bool splitChronological(const std::vector<octopus::Sample> &samples, double holdout,
+                          std::vector<octopus::Sample> &fit,
+                          std::vector<octopus::Sample> &calibration,
+                          std::vector<octopus::Sample> &test)
   {
-    std::mt19937 rng(seed);
-    std::shuffle(samples.begin(), samples.end(), rng);
-    std::size_t testCount = (std::size_t)std::llround(holdout * (double)samples.size());
-    if (testCount == 0 && !samples.empty())
-      testCount = 1;
-    if (testCount >= samples.size())
-      testCount = samples.size() / 2; // never leave the training set empty
-    test.assign(samples.begin(), samples.begin() + testCount);
-    train.assign(samples.begin() + testCount, samples.end());
+    if (holdout <= 0.0 || holdout >= 0.5 || samples.size() < 90)
+      return false;
+    const std::size_t testCount = std::max<std::size_t>(30,
+        (std::size_t)std::llround(holdout * (double)samples.size()));
+    const std::size_t calibrationCount = std::max<std::size_t>(30, samples.size() / 10);
+    if (testCount + calibrationCount + 2 >= samples.size())
+      return false;
+    const std::size_t testStart = samples.size() - testCount;
+    const std::size_t calibrationStart = testStart - calibrationCount;
+    fit.assign(samples.begin(), samples.begin() + calibrationStart);
+    calibration.assign(samples.begin() + calibrationStart, samples.begin() + testStart);
+    test.assign(samples.begin() + testStart, samples.end());
+    bool seen[4] = {false, false, false, false};
+    int classes = 0;
+    for (const auto &sample : fit)
+      if (octopus::isOutcome(sample.result) && !seen[sample.result])
+      {
+        seen[sample.result] = true;
+        ++classes;
+      }
+    return classes >= 2;
   }
 
-  void printConfusion(const octopus::EvalResult &r, std::ostream &out)
+  bool samplesUseFractionalOdds(const std::vector<octopus::Sample> &samples)
   {
-    out << "confusion (rows = actual, cols = predicted 1/2/3):\n";
-    out << "        pred1  pred2  pred3\n";
-    for (int a = 1; a <= 3; ++a)
-    {
-      out << "actual" << a << "  ";
-      for (int p = 1; p <= 3; ++p)
-        out << std::setw(6) << r.confusion[a][p] << " ";
-      out << "\n";
-    }
+    for (const auto &sample : samples)
+      if (sample.features[octopus::kHomeOdds] < 1.0 ||
+          sample.features[octopus::kDrawOdds] < 1.0 ||
+          sample.features[octopus::kAwayOdds] < 1.0)
+        return true;
+    return false;
+  }
+
+  double fitDeploymentTemperature(const std::vector<octopus::Sample> &samples,
+                                  const octopus::TrainParams &params)
+  {
+    if (samples.size() < 90)
+      return 1.0;
+    const std::size_t calibrationCount = std::max<std::size_t>(30, samples.size() / 10);
+    if (calibrationCount + 2 >= samples.size())
+      return 1.0;
+    std::vector<octopus::Sample> fit(samples.begin(), samples.end() - (long)calibrationCount);
+    std::vector<octopus::Sample> calibration(samples.end() - (long)calibrationCount, samples.end());
+    bool seen[4] = {false, false, false, false};
+    int classes = 0;
+    for (const auto &sample : fit)
+      if (octopus::isOutcome(sample.result) && !seen[sample.result])
+      {
+        seen[sample.result] = true;
+        ++classes;
+      }
+    if (classes < 2)
+      return 1.0;
+    octopus::Model model;
+    model.train(fit, params);
+    model.calibrate(calibration);
+    return model.temperature();
   }
 
   int commandTrain(const Options &opts)
@@ -250,29 +285,32 @@ namespace
     params.numThreads = (unsigned long)std::max(1L, opts.integer("threads", (long)params.numThreads));
     params.verbose = opts.has("verbose");
 
-    std::vector<octopus::Sample> trainSet = samples;
-    std::vector<octopus::Sample> testSet;
-    const double holdout = opts.number("holdout", 0.0);
-    if (holdout > 0.0)
+    std::vector<octopus::Sample> fitSet, calibrationSet, testSet;
+    const double holdout = opts.number("holdout", 0.2);
+    const bool canValidate = splitChronological(samples, holdout, fitSet, calibrationSet, testSet);
+    double temperature = 1.0;
+    if (canValidate)
     {
-      splitHoldout(samples, holdout, (uint32_t)opts.integer("seed", 1234), trainSet, testSet);
-      octopus::log::info("train: holdout split -> " + std::to_string(trainSet.size()) + " train / " +
-                         std::to_string(testSet.size()) + " test");
+      octopus::Model validationModel;
+      validationModel.train(fitSet, params);
+      validationModel.calibrate(calibrationSet);
+      temperature = validationModel.temperature();
+      const auto metrics = octopus::evaluateForecasts(
+          validationModel, testSet, samplesUseFractionalOdds(samples));
+      std::cout << "chronological holdout (" << metrics.total << " matches; calibrated temperature "
+                << std::fixed << std::setprecision(2) << temperature << "):\n"
+                << "  model:  accuracy " << (100.0 * metrics.modelCorrect / metrics.total)
+                << "%, log loss " << metrics.modelLogLoss << ", Brier " << metrics.modelBrier << "\n"
+                << "  market: accuracy " << (100.0 * metrics.marketCorrect / metrics.total)
+                << "%, log loss " << metrics.marketLogLoss << ", Brier " << metrics.marketBrier << "\n";
     }
 
     octopus::Model model;
-    model.train(trainSet, params);
+    model.train(samples, params);
+    model.setTemperature(temperature);
 
-    const octopus::EvalResult trainEval = octopus::evaluate(model, trainSet);
-    std::cout << "train accuracy: " << std::fixed << std::setprecision(2)
-              << (trainEval.accuracy() * 100.0) << "% (" << trainEval.correct << "/" << trainEval.total << ")\n";
-    if (!testSet.empty())
-    {
-      const octopus::EvalResult testEval = octopus::evaluate(model, testSet);
-      std::cout << "holdout accuracy: " << (testEval.accuracy() * 100.0) << "% ("
-                << testEval.correct << "/" << testEval.total << ")\n";
-      printConfusion(testEval, std::cout);
-    }
+    std::cout << "trained on " << samples.size() << " matches; probability temperature "
+              << std::fixed << std::setprecision(2) << temperature << "\n";
 
     model.save(modelPath);
     octopus::log::info("train: saved model to " + modelPath);
@@ -384,12 +422,13 @@ namespace
     const octopus::TuneResult result = octopus::tune(samples, tp, progress);
 
     bool trained = false;
-    octopus::EvalResult finalEval;
+    double finalTemperature = 1.0;
     if (!opts.has("no-final-train"))
     {
+      finalTemperature = fitDeploymentTemperature(samples, result.best);
       octopus::Model model;
       model.train(samples, result.best);
-      finalEval = octopus::evaluate(model, samples);
+      model.setTemperature(finalTemperature);
       model.save(modelPath);
       trained = true;
       octopus::log::info("tune: trained final model and saved to " + modelPath);
@@ -427,7 +466,7 @@ namespace
       if (trained)
       {
         out << ",\n  \"final\": {\"model\": " << octopus::json::str(modelPath)
-            << ", \"train_accuracy\": " << octopus::json::number(finalEval.accuracy()) << "}\n";
+            << ", \"temperature\": " << octopus::json::number(finalTemperature) << "}\n";
       }
       else
       {
@@ -454,9 +493,8 @@ namespace
       if (trained)
       {
         out << "final model: " << modelPath << "\n";
-        out << "  train accuracy = " << std::fixed << std::setprecision(2)
-            << (finalEval.accuracy() * 100.0) << "% (" << finalEval.correct << "/"
-            << finalEval.total << ")\n";
+        out << "  probability temperature = " << std::fixed << std::setprecision(2)
+            << finalTemperature << "\n";
       }
       else
       {
@@ -589,13 +627,16 @@ namespace
       mapPtr = &teamMap;
     }
 
-    const octopus::Model model = octopus::Model::load(opts.value("model"));
+    octopus::Model model = octopus::Model::load(opts.value("model"));
     const std::vector<octopus::Sample> samples = octopus::loadSamples(opts.value("data"), mapPtr);
-
-    const octopus::EvalResult r = octopus::evaluate(model, samples);
-    std::cout << "accuracy: " << std::fixed << std::setprecision(2) << (r.accuracy() * 100.0)
-              << "% (" << r.correct << "/" << r.total << ")\n";
-    printConfusion(r, std::cout);
+    const auto metrics = octopus::evaluateForecasts(model, samples, samplesUseFractionalOdds(samples));
+    if (metrics.total)
+      std::cout << "chronological evaluation (" << metrics.total << " matches):\n"
+                << "  model:  accuracy " << std::fixed << std::setprecision(2)
+                << (100.0 * metrics.modelCorrect / metrics.total) << "%, log loss "
+                << metrics.modelLogLoss << ", Brier " << metrics.modelBrier << "\n"
+                << "  market: accuracy " << (100.0 * metrics.marketCorrect / metrics.total)
+                << "%, log loss " << metrics.marketLogLoss << ", Brier " << metrics.marketBrier << "\n";
     return 0;
   }
 

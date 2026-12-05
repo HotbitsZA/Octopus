@@ -86,6 +86,19 @@ namespace octopusui
       return false;
     }
 
+    bool hasTwoOutcomes(const std::vector<octopus::Sample> &samples)
+    {
+      bool seen[4] = {false, false, false, false};
+      int classes = 0;
+      for (const auto &sample : samples)
+        if (octopus::isOutcome(sample.result) && !seen[sample.result])
+        {
+          seen[sample.result] = true;
+          ++classes;
+        }
+      return classes >= 2;
+    }
+
     /// Capitalise a single word unless it looks like an acronym we want to
     /// keep ("FC", "AC", "SV", "PSG", ...).
     std::string prettifyWord(const std::string &word)
@@ -190,56 +203,64 @@ namespace octopusui
   std::vector<BestPick> bestPicks(const std::vector<FixturePrediction> &predictions,
                                   std::size_t count)
   {
+    if (count == 0)
+      return {};
     std::vector<BestPick> candidates;
-    candidates.reserve(predictions.size());
+    candidates.reserve(predictions.size() * 3);
 
     for (const auto &prediction : predictions)
     {
-      // Rank the model's own predictions only. Never look at the other two
-      // outcomes of the match: a fixture the model calls a home win must not
-      // show up as an away-win pick just because the away odds are generous.
-      if (prediction.primary < 1 || prediction.primary > 3)
-        continue;
-
       const std::array<double, 3> probabilities{
           prediction.pHome, prediction.pDraw, prediction.pAway};
       const std::array<double, 3> odds{
           prediction.homeOdds, prediction.drawOdds, prediction.awayOdds};
-      const std::size_t i = static_cast<std::size_t>(prediction.primary - 1);
+      for (std::size_t i = 0; i < 3; ++i)
+      {
+        if (!(odds[i] > 0.0) || !(probabilities[i] >= 0.0) ||
+            !std::isfinite(probabilities[i]))
+          continue;
+        const double decimalOdds = prediction.fractionalOdds ? odds[i] + 1.0 : odds[i];
+        const double expectedValue = probabilities[i] * decimalOdds - 1.0;
+        if (!(expectedValue > 0.0))
+          continue;
 
-      if (!(odds[i] > 0.0) || !(probabilities[i] >= 0.0) ||
-          !std::isfinite(probabilities[i]))
-        continue;
-
-      const double decimalOdds =
-          prediction.fractionalOdds ? odds[i] + 1.0 : odds[i];
-
-      BestPick candidate;
-      candidate.fixtureIndex = prediction.index;
-      candidate.homeName = prediction.homeName;
-      candidate.awayName = prediction.awayName;
-      candidate.outcome = static_cast<int>(i + 1);
-      candidate.probability = probabilities[i];
-      candidate.odds = odds[i];
-      candidate.decimalOdds = decimalOdds;
-      candidate.expectedValue = candidate.probability * decimalOdds - 1.0;
-      candidate.score = candidate.probability * candidate.expectedValue;
-      candidates.push_back(candidate);
+        BestPick candidate;
+        candidate.fixtureIndex = prediction.index;
+        candidate.homeName = prediction.homeName;
+        candidate.awayName = prediction.awayName;
+        candidate.outcome = static_cast<int>(i + 1);
+        candidate.probability = probabilities[i];
+        candidate.odds = odds[i];
+        candidate.decimalOdds = decimalOdds;
+        candidate.expectedValue = expectedValue;
+        candidate.score = expectedValue;
+        candidates.push_back(candidate);
+      }
     }
 
     std::sort(candidates.begin(), candidates.end(),
               [](const BestPick &a, const BestPick &b)
               {
-                if (a.score != b.score)
-                  return a.score > b.score;
+                if (a.expectedValue != b.expectedValue)
+                  return a.expectedValue > b.expectedValue;
                 if (a.probability != b.probability)
                   return a.probability > b.probability;
                 return a.fixtureIndex < b.fixtureIndex;
               });
 
-    if (candidates.size() > count)
-      candidates.resize(count);
-    return candidates;
+    std::vector<BestPick> ranked;
+    ranked.reserve(std::min(count, candidates.size()));
+    for (const auto &candidate : candidates)
+    {
+      const bool alreadySelected = std::any_of(ranked.begin(), ranked.end(),
+          [&](const BestPick &pick) { return pick.fixtureIndex == candidate.fixtureIndex; });
+      if (alreadySelected)
+        continue;
+      ranked.push_back(candidate);
+      if (ranked.size() == count)
+        break;
+    }
+    return ranked;
   }
 
   DataStore::DataStore(std::string dataDir) : m_dataDir(std::move(dataDir))
@@ -724,17 +745,54 @@ namespace octopusui
     if (samples.size() < 2)
       throw std::runtime_error("at least two finished matches are needed to train a model");
 
-    octopus::Model model;
     octopus::TrainParams params;
     params.numThreads = 4;
-    model.train(samples, params);
+    double temperature = 1.0;
+    octopus::ForecastMetrics validation;
+    bool hasValidation = false;
+    if (samples.size() >= 90)
+    {
+      const std::size_t testCount = std::max<std::size_t>(30, samples.size() / 5);
+      const std::size_t calibrationCount = std::max<std::size_t>(30, samples.size() / 10);
+      if (testCount + calibrationCount + 2 < samples.size())
+      {
+        const std::size_t testStart = samples.size() - testCount;
+        const std::size_t calibrationStart = testStart - calibrationCount;
+        std::vector<octopus::Sample> fit(samples.begin(), samples.begin() + calibrationStart);
+        std::vector<octopus::Sample> calibration(samples.begin() + calibrationStart,
+                                                  samples.begin() + testStart);
+        std::vector<octopus::Sample> test(samples.begin() + testStart, samples.end());
+        if (hasTwoOutcomes(fit) && hasTwoOutcomes(calibration) && hasTwoOutcomes(test))
+        {
+          octopus::Model validationModel;
+          validationModel.train(fit, params);
+          validationModel.calibrate(calibration);
+          temperature = validationModel.temperature();
+          validation = octopus::evaluateForecasts(
+              validationModel, test, usesFractionalOdds(paths.train, teamMap));
+          hasValidation = true;
+        }
+      }
+    }
 
-    const auto evaluation = octopus::evaluate(model, samples);
+    octopus::Model model;
+    model.train(samples, params);
+    model.setTemperature(temperature);
     model.save(paths.model);
 
     TrainReport report;
     report.samples = samples.size();
-    report.accuracy = evaluation.accuracy();
+    report.temperature = temperature;
+    if (hasValidation)
+    {
+      report.validationSamples = validation.total;
+      report.accuracy = (double)validation.modelCorrect / validation.total;
+      report.marketAccuracy = (double)validation.marketCorrect / validation.total;
+      report.modelLogLoss = validation.modelLogLoss;
+      report.marketLogLoss = validation.marketLogLoss;
+      report.modelBrier = validation.modelBrier;
+      report.marketBrier = validation.marketBrier;
+    }
     report.modelPath = paths.model;
     return report;
   }

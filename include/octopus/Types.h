@@ -41,8 +41,8 @@ namespace octopus
 
   /// Number of original numeric model inputs (positions and odds).
   constexpr std::size_t kBaseModelFeatureCount = 5;
-  /// Five existing inputs plus the pre-match Elo rating difference.
-  constexpr std::size_t kModelFeatureCount = 6;
+  /// Five original inputs plus pre-match Elo and recent-form differences.
+  constexpr std::size_t kModelFeatureCount = 7;
 
   /// Named indices into the feature vector. Use these instead of magic numbers.
   enum FeatureIndex : std::size_t

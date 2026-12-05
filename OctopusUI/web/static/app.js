@@ -463,8 +463,15 @@ async function trainModel() {
       method: 'POST',
       body: '{}',
     });
-    $('train-summary').textContent = 'Trained on ' + payload.samples + ' matches, accuracy ' +
-      number(payload.accuracy * 100, 2) + '% (' + payload.model + ')';
+    $('train-summary').textContent = payload.validationSamples
+      ? 'Trained on ' + payload.samples + ' matches. Chronological holdout (' + payload.validationSamples +
+        '): accuracy ' + number(payload.accuracy * 100, 1) + '% vs market ' +
+        number(payload.marketAccuracy * 100, 1) + '%, log loss ' +
+        number(payload.modelLogLoss, 3) + ' vs market ' + number(payload.marketLogLoss, 3) +
+        ', Brier ' + number(payload.modelBrier, 3) + ' vs market ' + number(payload.marketBrier, 3) +
+        ', temperature ' + number(payload.temperature, 2) + '. (' + payload.model + ')'
+      : 'Trained on ' + payload.samples + ' matches. Need more history for a chronological calibration report. (' +
+        payload.model + ')';
     toast('Model trained on ' + payload.samples + ' matches', 'success');
     await afterChange();
   } catch (error) {
@@ -523,7 +530,7 @@ function renderBestPicks() {
   const picks = state.bestPicks || [];
   const empty = $('best-picks-empty');
   empty.textContent = state.predictions.length
-    ? 'No pick could be ranked for these fixtures.'
+    ? 'No outcome has positive estimated value at the listed odds.'
     : 'Run a prediction to rank the picks.';
   empty.classList.toggle('hidden', picks.length > 0);
 
@@ -558,7 +565,7 @@ function renderBestPicks() {
       metrics.appendChild(pickMetric('decimal', number(decimal, 2)));
     }
     const value = Number(pick.expectedValue) * 100;
-    metrics.appendChild(pickMetric('value', (value >= 0 ? '+' : '') + number(value, 1) + '%',
+    metrics.appendChild(pickMetric('est. value', (value >= 0 ? '+' : '') + number(value, 1) + '%',
                                    value >= 0 ? 'positive' : 'negative'));
     body.appendChild(metrics);
 

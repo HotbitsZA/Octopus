@@ -94,10 +94,12 @@ homeTeam, homePos, homeOdds, drawOdds, awayOdds, awayPos, awayTeam
 ```
 
 The team ids identify fixtures, drive the team names in the UI, and key the
-outcome-derived Elo ratings. The SVM uses `homePos`, `homeOdds`, `drawOdds`,
-`awayOdds`, `awayPos`, and pre-match home-minus-away Elo. Raw ids are not model
-inputs. Training rows must be in chronological order because the files do not
-contain dates; ratings update in file order. Existing CSV rows remain unchanged.
+outcome-derived Elo ratings and recent points form. The SVM uses `homePos`,
+`homeOdds`, `drawOdds`, `awayOdds`, `awayPos`, pre-match home-minus-away Elo,
+and the difference between each team's points per match over its last five
+games. Raw ids are not model inputs. Training rows must be in chronological
+order because the files do not contain dates; ratings and form update in file
+order. Existing CSV rows remain unchanged.
 
 The pending fixture file is the hand-off point to the prediction pipeline. It
 is written in exactly the format the command line tool expects, so the two
@@ -114,16 +116,16 @@ Recording a result moves the row from `<League>_predict.csv` into
 
 ### Top picks
 
-After a prediction run the Predictions tab ranks the three strongest of the
-model's own predictions for that league. Only the outcome the model predicted
-for each fixture is a candidate, so a fixture predicted as a home win can never
-show up as an away-win pick:
+After a prediction run the Predictions tab ranks up to three positive-value
+outcomes across all pending fixtures. Any of the three outcomes can be selected
+when its estimated expected value is positive, with at most one pick per match:
 
 * **value** is the expected profit per unit staked:
   `probability * decimal odds - 1`;
-* **score** is that value weighted by the probability:
-  `probability * value`. A confident pick therefore beats a long shot with the
-  same headline value.
+Picks are ranked by expected value itself, so the expected profit per unit stake
+is the same quantity used for ordering. This estimate is only useful when the
+model probabilities are well calibrated; training reports now compare them with
+a chronological holdout and a margin-adjusted market baseline.
 
 The bundled real-league files store fractional (UK) odds, where `0.93` means
 decimal `1.93`; the sample file uses decimal odds. A league is treated as
@@ -190,7 +192,7 @@ and the path of the written file:
   "bestPicks": [
     { "rank": 1, "index": 0, "home": "ARSENAL", "away": "ASTON_VILLA",
       "outcome": 1, "probability": 0.53, "odds": 0.9, "decimalOdds": 1.9,
-      "expectedValue": 0.007, "score": 0.0037 }
+      "expectedValue": 0.007, "score": 0.007 }
   ],
   "path": "/path/to/data/EPL_predictions.csv"
 }

@@ -1,7 +1,6 @@
 # pending fixtures for Ligue1 (added by OctopusUI)
 # feed to: octopus predict --model Ligue1.model --fixtures /Users/phelelanicwele/HotBits/OctopusPortable/OctopusUI/../data/Ligue1_predict.csv --teams /Users/phelelanicwele/HotBits/OctopusPortable/OctopusUI/../data/Ligue1_teams.csv
 # homeTeam,homePos,homeOdds,drawOdds,awayOdds,awayPos,awayTeam
-25,10,5.2,4.2,0.39,1,6
 17,5,0.44,3.4,5.8,16,24
 15,9,0.31,4.4,6.6,18,21
 10,8,0.24,4.8,8.6,17,12

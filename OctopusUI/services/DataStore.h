@@ -112,17 +112,14 @@ namespace octopusui
     double odds = 0.0;        ///< the odds exactly as stored in the fixture file
     double decimalOdds = 0.0; ///< payout odds used for the value (1 + odds if fractional)
     double expectedValue = 0.0; ///< expected profit per unit staked: p * decimalOdds - 1
-    double score = 0.0;      ///< probability-weighted value: p * expectedValue
+    double score = 0.0;      ///< same ranking value as expectedValue
   };
 
   /// Rank the best `count` predictions of a league.
   ///
-  /// Only the outcome the model actually predicted for a fixture (`primary`) is
-  /// a candidate: this ranks the predictions, it never proposes a different
-  /// outcome. Value for money is the expected profit per unit staked
-  /// (`p * decimalOdds - 1`), weighted by the model probability, so a
-  /// confident pick beats a long shot with the same headline value. Fractional
-  /// odds are converted to decimal (`odds + 1`) before the value is computed.
+  /// Evaluate all three outcomes and rank positive expected profit per unit
+  /// staked (`p * decimalOdds - 1`). Fractional odds are converted to decimal
+  /// (`odds + 1`) before value is computed.
   std::vector<BestPick> bestPicks(const std::vector<FixturePrediction> &predictions,
                                   std::size_t count = 3);
 
@@ -130,7 +127,14 @@ namespace octopusui
   struct TrainReport
   {
     std::size_t samples = 0;
+    std::size_t validationSamples = 0;
     double accuracy = 0.0;
+    double marketAccuracy = 0.0;
+    double modelLogLoss = 0.0;
+    double marketLogLoss = 0.0;
+    double modelBrier = 0.0;
+    double marketBrier = 0.0;
+    double temperature = 1.0;
     std::string modelPath;
   };
 

@@ -436,6 +436,13 @@ namespace octopusui
       Json::Value body;
       body["samples"] = static_cast<Json::UInt64>(report.samples);
       body["accuracy"] = report.accuracy;
+      body["marketAccuracy"] = report.marketAccuracy;
+      body["validationSamples"] = static_cast<Json::UInt64>(report.validationSamples);
+      body["modelLogLoss"] = report.modelLogLoss;
+      body["marketLogLoss"] = report.marketLogLoss;
+      body["modelBrier"] = report.modelBrier;
+      body["marketBrier"] = report.marketBrier;
+      body["temperature"] = report.temperature;
       body["model"] = report.modelPath;
       callback(drogon::HttpResponse::newHttpJsonResponse(body)); });
   }

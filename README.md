@@ -8,8 +8,8 @@ version:
 
 * builds on **macOS and Linux** with **CMake** (no Windows APIs, no service code);
 * trains and predicts with **dlib** (multiclass linear SVM);
-* keeps the agreed 7-field feature format end to end, and uses outcomes to
-  derive pre-match Elo ratings without treating team ids as quantities;
+* keeps the agreed 7-field feature format end to end, and derives pre-match
+  Elo and recent-form features without treating team ids as quantities;
 * ships a small **JSON HTTP server** as an optional extra.
 
 ---
@@ -45,16 +45,16 @@ fields may contain spaces:
 
 Team fields may be numeric ids (canonical) **or** names, if you pass a team map
 (`--teams FILE`, lines of `Name,Id`). Team ids identify fixtures and key each
-team's Elo rating. The SVM sees the two positions, three odds and the
-home-minus-away Elo rating calculated from earlier results. It never sees raw
-numeric ids, which have no meaningful ordering.
+team's Elo rating. The SVM sees the two positions, three odds, the
+home-minus-away Elo difference, and each team's points per match over its last
+five completed games. It never sees raw numeric ids, which have no meaningful
+ordering.
 
 Elo starts each team at 1500 and updates after each training row (home win = 1,
 draw = 0.5, away win = 0; K = 20). Training rows therefore need to be in
 chronological match order. The CSV format has no dates, so Octopus uses file
-order; reorder historical rows oldest to newest if their current order does not
-reflect match order. Existing CSV files remain compatible, and models must be
-retrained to use Elo.
+order; append new finished matches at the end. Existing CSV files remain
+compatible, and models must be retrained to use these history-based features.
 
 ### Bundled team maps
 
@@ -103,16 +103,23 @@ results file, and aborts without writing if anything is off.
 ## How it works
 
 * `octopus_core` loads records (`DataLoader`), projects each one onto the five
-  existing inputs plus pre-match Elo difference, standardises
+  existing inputs plus pre-match Elo and recent-form differences, standardises
   them (mean / std-dev fitted on the training set) and trains a **dlib
   `svm_multiclass_linear_trainer`**. Decision values are turned into
-  probabilities with a softmax, so the tool can report confidence and emit an
+  probabilities with a softmax and calibrated with a scalar temperature from a
+  later chronological calibration block, so the tool can report confidence and emit an
   optional two-way hedge (`12` / `13` / `23`) when the top two classes are too
   close to separate.
 * The standardiser and SVM are serialised together into a single model file, so
   prediction only needs that file.
 * This replaces the original random-search "bias hill-climb": any hedging is now
   driven purely by the model's own probabilities.
+
+By default, `train` uses the oldest portion to fit the model, the next 10% to
+calibrate its probabilities, and the newest 20% for an untouched chronological
+comparison against margin-adjusted market probabilities. It then retrains on
+all rows and carries the calibration temperature into the saved model. Small
+datasets skip this calibration report.
 
 ## Build
 
@@ -210,14 +217,16 @@ values.
 | `--tuning-samples N` | cap rows used while searching (default 5000; `0` = all) |
 | `--c-range MIN:MAX` | manual C range (default: derived from feature scale) |
 | `--epsilon-range MIN:MAX` | manual epsilon range (default: derived from data) |
-| `--seed N` | fixes the fold split and the search seed |
+| `--seed N` | fixes the hyper-parameter search seed |
 | `--no-final-train` | report the best values only, write nothing |
 
-The objective is mean out-of-fold accuracy, with out-of-fold log loss as a tiny
-tie-breaker (it can only separate candidates whose accuracy is identical). Every
-candidate is scored on exactly the same folds, and the default parameters are
-always evaluated too, so the result is never worse than plain `train` on the
-cross-validation split.
+The objective is chronological out-of-fold log loss, with accuracy as a small
+tie-breaker. Each test block follows its training history, and observed results
+update Elo and recent form before the next test fixture. A `train` run reserves
+the newest matches for probability calibration and a separate holdout report;
+it compares the calibrated model against margin-adjusted probabilities implied
+by the odds. When training data is small, it skips the report and uses an
+uncalibrated temperature of 1.
 
 **A caution about noise.** Match outcomes are noisy and the signal in these
 features is weak, so the difference between plausible hyper-parameters is often
