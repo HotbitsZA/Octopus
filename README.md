@@ -8,8 +8,8 @@ version:
 
 * builds on **macOS and Linux** with **CMake** (no Windows APIs, no service code);
 * trains and predicts with **dlib** (multiclass linear SVM);
-* keeps the agreed 7-field feature format end to end, but feeds only the five
-  non-team fields to the model (a team id is a label, not a quantity);
+* keeps the agreed 7-field feature format end to end, and uses outcomes to
+  derive pre-match Elo ratings without treating team ids as quantities;
 * ships a small **JSON HTTP server** as an optional extra.
 
 ---
@@ -44,10 +44,17 @@ fields may contain spaces:
 ```
 
 Team fields may be numeric ids (canonical) **or** names, if you pass a team map
-(`--teams FILE`, lines of `Name,Id`). The team ids are part of the record so a
-fixture can be identified and displayed, but they are **not** model input: the
-SVM learns only from the two positions and the three odds. A numeric id would
-otherwise imply an ordering and a spacing between teams that has no meaning.
+(`--teams FILE`, lines of `Name,Id`). Team ids identify fixtures and key each
+team's Elo rating. The SVM sees the two positions, three odds and the
+home-minus-away Elo rating calculated from earlier results. It never sees raw
+numeric ids, which have no meaningful ordering.
+
+Elo starts each team at 1500 and updates after each training row (home win = 1,
+draw = 0.5, away win = 0; K = 20). Training rows therefore need to be in
+chronological match order. The CSV format has no dates, so Octopus uses file
+order; reorder historical rows oldest to newest if their current order does not
+reflect match order. Existing CSV files remain compatible, and models must be
+retrained to use Elo.
 
 ### Bundled team maps
 
@@ -96,7 +103,7 @@ results file, and aborts without writing if anything is off.
 ## How it works
 
 * `octopus_core` loads records (`DataLoader`), projects each one onto the five
-  model features (positions and odds; the team ids are dropped), standardises
+  existing inputs plus pre-match Elo difference, standardises
   them (mean / std-dev fitted on the training set) and trains a **dlib
   `svm_multiclass_linear_trainer`**. Decision values are turned into
   probabilities with a softmax, so the tool can report confidence and emit an

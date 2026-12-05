@@ -19,10 +19,11 @@
   3 = away).
 
   The team ids are part of the record so that a fixture can be identified (and
-  displayed) - they are *not* model input. A team id is a label, not a quantity:
+  displayed). They key outcome-derived Elo ratings but are never model inputs.
+  A team id is a label, not a quantity:
   feeding it to the SVM would imply that team 7 is "more" than team 6 and is
-  "twice" team 3. The model therefore learns from the five remaining features
-  (see kModelFeatureCount / toModelFeatures).
+  "twice" team 3. The model learns from positions, odds, and a pre-match Elo
+  difference (see kModelFeatureCount / toModelFeatures).
 */
 
 #include <array>
@@ -38,9 +39,10 @@ namespace octopus
   /// on-the-wire size and includes the team ids.
   constexpr std::size_t kFeatureCount = 7;
 
-  /// Number of features the model actually learns from: home position, home
-  /// odds, draw odds, away odds and away position. The team ids are excluded.
-  constexpr std::size_t kModelFeatureCount = 5;
+  /// Number of original numeric model inputs (positions and odds).
+  constexpr std::size_t kBaseModelFeatureCount = 5;
+  /// Five existing inputs plus the pre-match Elo rating difference.
+  constexpr std::size_t kModelFeatureCount = 6;
 
   /// Named indices into the feature vector. Use these instead of magic numbers.
   enum FeatureIndex : std::size_t
@@ -56,7 +58,7 @@ namespace octopus
 
   /// Index of each model feature within the fixture record, in model input
   /// order. Team ids are deliberately absent.
-  inline constexpr std::array<std::size_t, kModelFeatureCount> kModelFeatureIndices = {
+  inline constexpr std::array<std::size_t, kBaseModelFeatureCount> kModelFeatureIndices = {
       kHomePosition, kHomeOdds, kDrawOdds, kAwayOdds, kAwayPosition};
 
   /// Outcome codes. These deliberately match the original Octopus convention
@@ -71,14 +73,14 @@ namespace octopus
   /// A single fixture's feature vector (the full record, team ids included).
   using FeatureVector = std::array<double, kFeatureCount>;
 
-  /// The subset of a fixture record fed to the model (no team ids).
-  using ModelFeatureVector = std::array<double, kModelFeatureCount>;
+  /// The original position and odds inputs (Elo is calculated from history).
+  using ModelFeatureVector = std::array<double, kBaseModelFeatureCount>;
 
-  /// Extract the model input (positions and odds only) from a fixture record.
+  /// Extract the original position and odds inputs from a fixture record.
   inline ModelFeatureVector toModelFeatures(const FeatureVector &features)
   {
     ModelFeatureVector out{};
-    for (std::size_t i = 0; i < kModelFeatureCount; ++i)
+    for (std::size_t i = 0; i < kBaseModelFeatureCount; ++i)
       out[i] = features[kModelFeatureIndices[i]];
     return out;
   }

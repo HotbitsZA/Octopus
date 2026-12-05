@@ -4,14 +4,11 @@
   Octopus - the learned model.
 
   Wraps dlib's multiclass linear SVM (svm_multiclass_linear_trainer over a
-  linear_kernel) around the fixture's *model* vector - the five non-team
-  features (home position, home odds, draw odds, away odds, away position).
+  linear_kernel) around the fixture's five position/odds inputs plus the
+  outcome-derived home-minus-away Elo rating.
 
-  Why not the team ids: an id is a label, not a quantity. Feeding it to a linear
-  model would assert that team 7 is "more" than team 6 and "twice" team 3, which
-  is meaningless and adds noise. The ids stay in the fixture record (files, API,
-  UI) so the teams involved remain known; Model::train / Model::predict drop them
-  via toModelFeatures().
+  Raw team ids are labels, not quantities, so they are never fed to the linear
+  model. They key Elo ratings, which update from previous outcomes.
 
   Why a linear SVM: the feature space is small (5 dims), the dataset is modest,
   and a linear multiclass SVM trains quickly, is deterministic, and produces
@@ -26,6 +23,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -67,7 +65,7 @@ namespace octopus
     void train(const std::vector<Sample> &samples, const TrainParams &params = {});
 
     /// Predict the outcome of one fixture. `features` is the full fixture
-    /// record; the team ids are ignored.
+    /// record; team ids select each side's current Elo rating.
     Prediction predict(const FeatureVector &features) const;
 
     /// Persist / restore. Throws std::runtime_error on I/O or format errors.
@@ -82,15 +80,16 @@ namespace octopus
     const df_type &decisionFunction() const { return m_df; }
 
   private:
-    /// Map a full fixture record onto the model's 5-dimensional input and
-    /// standardise it. Team ids are dropped here.
+    /// Map a full fixture record onto the model's inputs and standardise it.
     sample_type toSample(const FeatureVector &features) const;
+    sample_type toSample(const FeatureVector &features, double eloDifference) const;
     std::array<double, 4> probabilities(const sample_type &x) const;
     void fitNormalizer(const std::vector<Sample> &samples);
 
     df_type m_df;
     dlib::matrix<double, 0, 1> m_mean;
     dlib::matrix<double, 0, 1> m_invStd;
+    std::map<int, double> m_teamRatings;
     bool m_trained = false;
   };
 

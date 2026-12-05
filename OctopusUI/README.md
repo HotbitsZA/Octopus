@@ -93,10 +93,11 @@ The seven features of a fixture are, in this order:
 homeTeam, homePos, homeOdds, drawOdds, awayOdds, awayPos, awayTeam
 ```
 
-The two team ids identify the fixture (and drive the team names in the UI) but
-are **not** fed to the model: the SVM trains and predicts on `homePos`,
-`homeOdds`, `drawOdds`, `awayOdds` and `awayPos` only. The files and the JSON
-API keep all seven fields.
+The team ids identify fixtures, drive the team names in the UI, and key the
+outcome-derived Elo ratings. The SVM uses `homePos`, `homeOdds`, `drawOdds`,
+`awayOdds`, `awayPos`, and pre-match home-minus-away Elo. Raw ids are not model
+inputs. Training rows must be in chronological order because the files do not
+contain dates; ratings update in file order. Existing CSV rows remain unchanged.
 
 The pending fixture file is the hand-off point to the prediction pipeline. It
 is written in exactly the format the command line tool expects, so the two

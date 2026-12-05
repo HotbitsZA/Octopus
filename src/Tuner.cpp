@@ -66,12 +66,12 @@ namespace octopus
       if (samples.empty())
         return (double)kModelFeatureCount;
 
-      std::array<double, kModelFeatureCount> mean{};
-      std::array<double, kModelFeatureCount> var{};
+      std::array<double, kBaseModelFeatureCount> mean{};
+      std::array<double, kBaseModelFeatureCount> var{};
       for (const auto &s : samples)
       {
         const ModelFeatureVector x = toModelFeatures(s.features);
-        for (std::size_t j = 0; j < kModelFeatureCount; ++j)
+        for (std::size_t j = 0; j < kBaseModelFeatureCount; ++j)
           mean[j] += x[j];
       }
       for (double &m : mean)
@@ -80,7 +80,7 @@ namespace octopus
       for (const auto &s : samples)
       {
         const ModelFeatureVector x = toModelFeatures(s.features);
-        for (std::size_t j = 0; j < kModelFeatureCount; ++j)
+        for (std::size_t j = 0; j < kBaseModelFeatureCount; ++j)
         {
           const double d = x[j] - mean[j];
           var[j] += d * d;
@@ -91,6 +91,9 @@ namespace octopus
       for (double v : var)
         if (v > 1e-12)
           nnz += 1.0;
+      // Elo is an additional varying input for non-empty real match histories.
+      if (samples.size() > 1)
+        nnz += 1.0;
       return std::max(nnz, 1.0);
     }
 
