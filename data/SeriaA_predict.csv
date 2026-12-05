@@ -1,12 +1,12 @@
 # pending fixtures for SeriaA (added by OctopusUI)
 # feed to: octopus predict --model SeriaA.model --fixtures /Users/phelelanicwele/HotBits/OctopusPortable/OctopusUI/../data/SeriaA_predict.csv --teams /Users/phelelanicwele/HotBits/OctopusPortable/OctopusUI/../data/SeriaA_teams.csv
 # homeTeam,homePos,homeOdds,drawOdds,awayOdds,awayPos,awayTeam
-25,14,5.6,3.9,0.4,5,27
-26,6,4,4.2,0.47,3,8
-12,8,0.33,4.2,6.6,15,11
-7,11,1.22,2.05,2.35,13,18
+25,14,5.2,3.8,0.43,5,27
+26,6,4.2,4.2,0.46,3,8
+12,8,0.34,4.2,6.2,15,11
+7,11,1.23,2.05,2.3,13,18
 10,1,0.94,2.75,2.35,10,2
 9,7,0.43,3.4,5.6,17,19
-1,4,0.2,5,10,19,13
+1,4,0.21,5,10,19,13
 24,20,1.16,2.3,2.1,18,16
-6,16,0.63,2.8,3.7,12,5
+6,16,0.64,2.75,3.7,12,5

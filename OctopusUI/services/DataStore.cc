@@ -206,7 +206,7 @@ namespace octopusui
     if (count == 0)
       return {};
     std::vector<BestPick> candidates;
-    candidates.reserve(predictions.size() * 3);
+    candidates.reserve(predictions.size());
 
     for (const auto &prediction : predictions)
     {
@@ -214,28 +214,28 @@ namespace octopusui
           prediction.pHome, prediction.pDraw, prediction.pAway};
       const std::array<double, 3> odds{
           prediction.homeOdds, prediction.drawOdds, prediction.awayOdds};
-      for (std::size_t i = 0; i < 3; ++i)
-      {
-        if (!(odds[i] > 0.0) || !(probabilities[i] >= 0.0) ||
-            !std::isfinite(probabilities[i]))
-          continue;
-        const double decimalOdds = prediction.fractionalOdds ? odds[i] + 1.0 : odds[i];
-        const double expectedValue = probabilities[i] * decimalOdds - 1.0;
-        if (!(expectedValue > 0.0))
-          continue;
+      if (prediction.primary < 1 || prediction.primary > 3)
+        continue;
+      const std::size_t i = static_cast<std::size_t>(prediction.primary - 1);
+      if (!(odds[i] > 0.0) || !(probabilities[i] >= 0.0) ||
+          !std::isfinite(probabilities[i]))
+        continue;
+      const double decimalOdds = prediction.fractionalOdds ? odds[i] + 1.0 : odds[i];
+      const double expectedValue = probabilities[i] * decimalOdds - 1.0;
+      if (!(expectedValue > 0.0))
+        continue;
 
-        BestPick candidate;
-        candidate.fixtureIndex = prediction.index;
-        candidate.homeName = prediction.homeName;
-        candidate.awayName = prediction.awayName;
-        candidate.outcome = static_cast<int>(i + 1);
-        candidate.probability = probabilities[i];
-        candidate.odds = odds[i];
-        candidate.decimalOdds = decimalOdds;
-        candidate.expectedValue = expectedValue;
-        candidate.score = expectedValue;
-        candidates.push_back(candidate);
-      }
+      BestPick candidate;
+      candidate.fixtureIndex = prediction.index;
+      candidate.homeName = prediction.homeName;
+      candidate.awayName = prediction.awayName;
+      candidate.outcome = static_cast<int>(i + 1);
+      candidate.probability = probabilities[i];
+      candidate.odds = odds[i];
+      candidate.decimalOdds = decimalOdds;
+      candidate.expectedValue = expectedValue;
+      candidate.score = expectedValue;
+      candidates.push_back(candidate);
     }
 
     std::sort(candidates.begin(), candidates.end(),

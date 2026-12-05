@@ -117,8 +117,9 @@ Recording a result moves the row from `<League>_predict.csv` into
 ### Top picks
 
 After a prediction run the Predictions tab ranks up to three positive-value
-outcomes across all pending fixtures. Any of the three outcomes can be selected
-when its estimated expected value is positive, with at most one pick per match:
+picks across pending fixtures. A pick must match the model's predicted outcome;
+the other outcomes in that fixture are not considered. At most one pick is
+shown per match:
 
 * **value** is the expected profit per unit staked:
   `probability * decimal odds - 1`;

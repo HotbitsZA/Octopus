@@ -117,9 +117,9 @@ namespace octopusui
 
   /// Rank the best `count` predictions of a league.
   ///
-  /// Evaluate all three outcomes and rank positive expected profit per unit
-  /// staked (`p * decimalOdds - 1`). Fractional odds are converted to decimal
-  /// (`odds + 1`) before value is computed.
+  /// Rank only each fixture's predicted outcome when its expected profit per
+  /// unit staked (`p * decimalOdds - 1`) is positive. Fractional odds are
+  /// converted to decimal (`odds + 1`) before value is computed.
   std::vector<BestPick> bestPicks(const std::vector<FixturePrediction> &predictions,
                                   std::size_t count = 3);
 

@@ -204,6 +204,7 @@ DROGON_TEST(ApiPredictionUsesUpdatedOdds)
   {
     CHECK(picks[0]["outcome"].asInt() >= 1);
     CHECK(picks[0]["outcome"].asInt() <= 3);
+    CHECK(picks[0]["outcome"].asInt() == predicted.json["predictions"][0]["result"].asInt());
     CHECK(picks[0]["expectedValue"].asDouble() > 0.0);
   }
 }
@@ -318,6 +319,7 @@ DROGON_TEST(ApiTrainAndPredict)
     CHECK(pick["home"].asString() == "ALPHA");
     CHECK(pick["outcome"].asInt() >= 1);
     CHECK(pick["outcome"].asInt() <= 3);
+    CHECK(pick["outcome"].asInt() == predicted.json["predictions"][0]["result"].asInt());
     CHECK(pick["probability"].asDouble() > 0.0);
     CHECK(pick["odds"].asDouble() > 0.0);
     CHECK(pick["expectedValue"].asDouble() > 0.0);

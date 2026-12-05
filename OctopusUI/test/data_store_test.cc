@@ -214,13 +214,13 @@ DROGON_TEST(DataStoreTrainAndPredict)
   const auto written = league.read("Test_predictions.csv");
   CHECK(written.find("1,1,1.2,5,9,3,2") != std::string::npos);
 
-  // Value ranking can select any outcome, but returns at most one pick per match.
+  // A value pick must use the model's predicted outcome.
   const auto picks = octopusui::bestPicks(predictions, 3);
   CHECK(picks.size() <= 1);
   if (!picks.empty())
   {
     CHECK(picks[0].fixtureIndex == predictions[0].index);
-    CHECK((picks[0].outcome >= 1 && picks[0].outcome <= 3));
+    CHECK(picks[0].outcome == predictions[0].primary);
     CHECK(picks[0].odds > 0.0);
     CHECK(std::fabs(picks[0].expectedValue -
                     (picks[0].probability * picks[0].odds - 1.0)) < 1e-12);
@@ -228,9 +228,10 @@ DROGON_TEST(DataStoreTrainAndPredict)
   }
 }
 
-DROGON_TEST(BestPicksUseBestPositiveOutcome)
+DROGON_TEST(BestPicksDoNotContradictPrediction)
 {
-  // The model predicts ALPHA to win, but the away outcome has the best positive EV.
+  // The away outcome has positive EV, but the model predicts a home win whose
+  // EV is negative. The match therefore does not qualify as a pick.
   octopusui::FixturePrediction prediction;
   prediction.index = 0;
   prediction.homeName = "ALPHA";
@@ -245,11 +246,7 @@ DROGON_TEST(BestPicksUseBestPositiveOutcome)
 
   const std::vector<octopusui::FixturePrediction> one{prediction};
   const auto picks = octopusui::bestPicks(one, 3);
-  REQUIRE(picks.size() == 1);
-  CHECK(picks[0].outcome == 3);
-  CHECK(picks[0].homeName == "ALPHA");
-  CHECK(picks[0].odds == 8.00);
-  CHECK(std::fabs(picks[0].expectedValue - 0.60) < 1e-12);
+  CHECK(picks.empty());
 }
 
 DROGON_TEST(BestPicksConvertFractionalOdds)
@@ -279,7 +276,7 @@ DROGON_TEST(BestPicksRankExpectedValue)
 {
   std::vector<octopusui::FixturePrediction> predictions(4);
 
-  // A: predicted home win with negative value; away outcome is strongly positive.
+  // A: predicted home win with negative value; the away outcome is ignored.
   predictions[0].index = 0;
   predictions[0].homeName = "ALPHA";
   predictions[0].awayName = "BETA";
@@ -291,7 +288,7 @@ DROGON_TEST(BestPicksRankExpectedValue)
   predictions[0].drawOdds = 4.00;
   predictions[0].awayOdds = 8.00;
 
-  // B: predicted home win, a likely favourite with a modest edge.
+  // B: predicted home win with a modest positive edge.
   predictions[1].index = 1;
   predictions[1].homeName = "GAMMA";
   predictions[1].awayName = "DELTA";
@@ -303,34 +300,34 @@ DROGON_TEST(BestPicksRankExpectedValue)
   predictions[1].drawOdds = 3.50;
   predictions[1].awayOdds = 7.00;
 
-  // C: the away outcome is negative, while the home long shot has EV +0.20.
+  // C: predicted home win with EV +0.40.
   predictions[2].index = 2;
   predictions[2].homeName = "EPSILON";
   predictions[2].awayName = "ZETA";
   predictions[2].primary = 1;
-  predictions[2].pHome = 0.10;
+  predictions[2].pHome = 0.70;
   predictions[2].pDraw = 0.20;
-  predictions[2].pAway = 0.70;
-  predictions[2].homeOdds = 12.00; // EV +0.20
+  predictions[2].pAway = 0.10;
+  predictions[2].homeOdds = 2.00; // EV +0.40
   predictions[2].drawOdds = 4.00;
   predictions[2].awayOdds = 1.20;
 
-  // D: predicted away win with a small, marginal edge.
+  // D: predicted away win with the strongest positive EV.
   predictions[3].index = 3;
   predictions[3].homeName = "ETA";
   predictions[3].awayName = "THETA";
   predictions[3].primary = 3;
-  predictions[3].pHome = 0.40;
-  predictions[3].pDraw = 0.30;
-  predictions[3].pAway = 0.30;
+  predictions[3].pHome = 0.30;
+  predictions[3].pDraw = 0.20;
+  predictions[3].pAway = 0.50;
   predictions[3].homeOdds = 2.50;
   predictions[3].drawOdds = 3.20;
-  predictions[3].awayOdds = 3.50; // EV +0.05
+  predictions[3].awayOdds = 3.50; // EV +0.75
 
   const auto picks = octopusui::bestPicks(predictions, 3);
   REQUIRE(picks.size() == 3);
 
-  CHECK(picks[0].homeName == "ALPHA");
+  CHECK(picks[0].homeName == "ETA");
   CHECK(picks[0].outcome == 3);
   CHECK(picks[1].homeName == "EPSILON");
   CHECK(picks[1].outcome == 1);
@@ -341,6 +338,7 @@ DROGON_TEST(BestPicksRankExpectedValue)
   for (const auto &pick : picks)
   {
     REQUIRE(pick.fixtureIndex < predictions.size());
+    CHECK(pick.outcome == predictions[pick.fixtureIndex].primary);
     CHECK(pick.expectedValue > 0.0);
     CHECK(std::fabs(pick.score - pick.expectedValue) < 1e-12);
   }
@@ -348,7 +346,7 @@ DROGON_TEST(BestPicksRankExpectedValue)
   // Asking for fewer picks simply truncates the ranking.
   const auto topTwo = octopusui::bestPicks(predictions, 2);
   REQUIRE(topTwo.size() == 2);
-  CHECK(topTwo[0].homeName == "ALPHA");
+  CHECK(topTwo[0].homeName == "ETA");
   CHECK(topTwo[1].homeName == "EPSILON");
 
   // No predictions, no picks.
