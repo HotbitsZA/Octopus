@@ -17,10 +17,7 @@ namespace octopus
 {
   namespace
   {
-    // Log loss is only a tie-breaker: accuracies are separated by at least
-    // 1/nTest, and this weight is far smaller than that, so a candidate can
-    // never win by log loss alone.
-    constexpr double kLogLossTieBreak = 1e-6;
+    constexpr double kAccuracyTieBreak = 1e-6;
 
     // A candidate whose training blows up is scored below every real result.
     constexpr double kFailedCandidate = -1e9;
@@ -59,19 +56,19 @@ namespace octopus
     /// Mean squared norm of the *standardised* features. After per-feature
     /// standardisation every non-constant feature contributes exactly 1, so the
     /// result is roughly the number of informative features. It is used to scale
-    /// the automatically chosen search ranges. Only the model input counts: the
-    /// team ids are not features the SVM sees.
+    /// the automatically chosen search ranges. Team ids are used only for
+    /// outcome-derived Elo and form features, never as numeric inputs.
     double standardisedMeanSquaredNorm(const std::vector<Sample> &samples)
     {
       if (samples.empty())
         return (double)kModelFeatureCount;
 
-      std::array<double, kModelFeatureCount> mean{};
-      std::array<double, kModelFeatureCount> var{};
+      std::array<double, kBaseModelFeatureCount> mean{};
+      std::array<double, kBaseModelFeatureCount> var{};
       for (const auto &s : samples)
       {
         const ModelFeatureVector x = toModelFeatures(s.features);
-        for (std::size_t j = 0; j < kModelFeatureCount; ++j)
+        for (std::size_t j = 0; j < kBaseModelFeatureCount; ++j)
           mean[j] += x[j];
       }
       for (double &m : mean)
@@ -80,7 +77,7 @@ namespace octopus
       for (const auto &s : samples)
       {
         const ModelFeatureVector x = toModelFeatures(s.features);
-        for (std::size_t j = 0; j < kModelFeatureCount; ++j)
+        for (std::size_t j = 0; j < kBaseModelFeatureCount; ++j)
         {
           const double d = x[j] - mean[j];
           var[j] += d * d;
@@ -91,6 +88,9 @@ namespace octopus
       for (double v : var)
         if (v > 1e-12)
           nnz += 1.0;
+      // Elo and recent form are additional varying inputs in match histories.
+      if (samples.size() > 1)
+        nnz += 2.0;
       return std::max(nnz, 1.0);
     }
 
@@ -124,47 +124,27 @@ namespace octopus
     }
 
     std::vector<Sample> subsample(const std::vector<Sample> &samples,
-                                  std::size_t cap, uint32_t seed)
+                                  std::size_t cap, uint32_t /*seed*/)
     {
       if (cap == 0 || samples.size() <= cap)
         return samples;
 
-      std::vector<std::size_t> idx(samples.size());
-      std::iota(idx.begin(), idx.end(), (std::size_t)0);
-      std::shuffle(idx.begin(), idx.end(), std::mt19937(seed));
-
-      std::vector<Sample> out;
-      out.reserve(cap);
-      for (std::size_t i = 0; i < cap; ++i)
-        out.push_back(samples[idx[i]]);
-      return out;
+      return std::vector<Sample>(samples.end() - (long)cap, samples.end());
     }
 
-    std::vector<Fold> makeFolds(const std::vector<Sample> &samples, long folds, uint32_t seed)
+    std::vector<Fold> makeFolds(const std::vector<Sample> &samples, long folds, uint32_t /*seed*/)
     {
-      std::vector<std::size_t> order(samples.size());
-      std::iota(order.begin(), order.end(), (std::size_t)0);
-      std::shuffle(order.begin(), order.end(), std::mt19937(seed));
-
-      // Deal the shuffled indices round-robin so the folds are evenly sized.
-      std::vector<std::vector<std::size_t>> testIdx((std::size_t)folds);
-      for (std::size_t i = 0; i < order.size(); ++i)
-        testIdx[i % (std::size_t)folds].push_back(order[i]);
-
-      std::vector<Fold> out((std::size_t)folds);
+      const std::size_t block = samples.size() / (std::size_t)(folds + 1);
+      std::vector<Fold> out;
+      out.reserve((std::size_t)folds);
       for (long f = 0; f < folds; ++f)
       {
-        out[(std::size_t)f].test.reserve(testIdx[(std::size_t)f].size());
-        for (std::size_t i : testIdx[(std::size_t)f])
-          out[(std::size_t)f].test.push_back(samples[i]);
-
-        for (long g = 0; g < folds; ++g)
-        {
-          if (g == f)
-            continue;
-          for (std::size_t i : testIdx[(std::size_t)g])
-            out[(std::size_t)f].train.push_back(samples[i]);
-        }
+        Fold fold;
+        const std::size_t begin = block * (std::size_t)(f + 1);
+        const std::size_t end = f + 1 == folds ? samples.size() : block * (std::size_t)(f + 2);
+        fold.train.assign(samples.begin(), samples.begin() + begin);
+        fold.test.assign(samples.begin() + begin, samples.begin() + end);
+        out.push_back(std::move(fold));
       }
       return out;
     }
@@ -274,6 +254,7 @@ namespace octopus
             if (p.result == s.result)
               ++correct;
             logLoss -= std::log(std::max(p.probs[s.result], 1e-12));
+            model.observe(s.features, s.result);
           }
         }
       }
@@ -290,7 +271,7 @@ namespace octopus
 
       const double accuracy = (double)correct / (double)total;
       const double meanLogLoss = logLoss / (double)total;
-      const double value = accuracy - kLogLossTieBreak * (meanLogLoss / std::log(3.0));
+      const double value = -meanLogLoss + kAccuracyTieBreak * accuracy;
 
       ++evaluations;
       if (value > bestValue)

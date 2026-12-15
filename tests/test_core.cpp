@@ -275,7 +275,7 @@ namespace
     f[octopus::kAwayTeam] = 9.0;
 
     const octopus::ModelFeatureVector m = octopus::toModelFeatures(f);
-    check(m.size() == octopus::kModelFeatureCount && m[0] == 2.0 && m[1] == 1.5 &&
+    check(m.size() == octopus::kBaseModelFeatureCount && m[0] == 2.0 && m[1] == 1.5 &&
               m[2] == 3.4 && m[3] == 4.5 && m[4] == 5.0,
           "toModelFeatures selects positions and odds only");
 
@@ -288,24 +288,20 @@ namespace
     params.maxIterations = 200000;
     model.train(samples, params);
 
-    // Changing only the team ids must leave the prediction bit-for-bit the same:
-    // ids identify the fixture but are not features the SVM sees.
+    // Raw ids are not numeric features: two unseen teams both start at 1500 Elo.
     bool identical = true;
-    for (const auto &s : samples)
-    {
-      octopus::FeatureVector swapped = s.features;
-      swapped[octopus::kHomeTeam] = 9999.0;
-      swapped[octopus::kAwayTeam] = -1234.0;
-
-      const auto a = model.predict(s.features);
-      const auto b = model.predict(swapped);
-      if (a.result != b.result)
+    octopus::FeatureVector first = samples[0].features;
+    octopus::FeatureVector second = first;
+    first[octopus::kHomeTeam] = 9999.0;
+    first[octopus::kAwayTeam] = 9998.0;
+    second[octopus::kHomeTeam] = 12345.0;
+    second[octopus::kAwayTeam] = 54321.0;
+    const auto a = model.predict(first);
+    const auto b = model.predict(second);
+    for (int k = 1; k <= 3; ++k)
+      if (!nearlyEqual(a.probs[k], b.probs[k], 1e-12))
         identical = false;
-      for (int k = 1; k <= 3; ++k)
-        if (!nearlyEqual(a.probs[k], b.probs[k], 1e-12))
-          identical = false;
-    }
-    check(identical, "predictions do not depend on the team ids");
+    check(identical, "raw team ids are not numeric model inputs");
   }
 
   void testPredictorHedge()

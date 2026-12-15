@@ -24,21 +24,20 @@
 
   Objective
   ---------
-    Primary   : mean out-of-fold accuracy (higher is better).
-    Tie-break : mean out-of-fold log loss, weighted so tiny that it can only
-                separate candidates whose accuracy is identical. This prefers
-                better-calibrated probabilities without ever trading away a
-                correct classification.
+    Primary   : mean out-of-fold log loss (lower is better).
+    Tie-break : accuracy, with a small weight. This tunes the probabilities
+                used for value estimates while retaining classification quality.
 
-  The fold assignment is created once (seeded) and reused for every candidate,
-  so all candidates are compared on exactly the same train/test splits.
+  Folds are rolling-origin chronological blocks: each test block comes after
+  its training prefix. All candidates use the same blocks, and observed test
+  results advance Elo and recent form before the next forecast.
 
   Reproducibility caveat: dlib's structural SVM (which backs the multiclass
   trainer) adapts parts of its work to measured wall-clock timings, so training
   the *same* candidate twice can produce slightly different weights. Scores can
   therefore jitter by a fraction of a percent between runs and a near-tie may be
   broken differently. Raising `folds` (and `maxCalls`) makes the estimate and the
-  final choice more stable; `seed` fixes the fold split and the search seed.
+  final choice more stable; `seed` fixes the search seed.
 
   The tuner never trains the model that you deploy. Callers take `result.best`
   and run a normal `Model::train` on the full dataset afterwards.
@@ -60,7 +59,7 @@ namespace octopus
     long folds = 3;                ///< cross-validation folds (>= 2)
     long maxCalls = 50;            ///< objective evaluations, including the default candidate
     std::size_t maxSamples = 5000; ///< cap on rows used while searching (0 = use all)
-    uint32_t seed = 1234;          ///< RNG seed for subsampling and fold assignment
+    uint32_t seed = 1234;          ///< global hyper-parameter search seed
 
     bool autoCRange = true;        ///< derive the C range from the data
     double cMin = 1e-3;
