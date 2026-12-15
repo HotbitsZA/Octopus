@@ -41,6 +41,8 @@ namespace octopusui
     ADD_METHOD_TO(OctopusController::listTraining, "/api/leagues/{league}/training", drogon::Get);
     ADD_METHOD_TO(OctopusController::trainModel, "/api/leagues/{league}/train", drogon::Post);
     ADD_METHOD_TO(OctopusController::runPrediction, "/api/leagues/{league}/predict", drogon::Post);
+    ADD_METHOD_TO(OctopusController::buildReport, "/api/leagues/{league}/report", drogon::Post);
+    ADD_METHOD_TO(OctopusController::getReport, "/api/leagues/{league}/report", drogon::Get);
     METHOD_LIST_END
 
     void listLeagues(const drogon::HttpRequestPtr &req,
@@ -87,5 +89,13 @@ namespace octopusui
     void runPrediction(const drogon::HttpRequestPtr &req,
                        std::function<void(const drogon::HttpResponsePtr &)> &&callback,
                        std::string league);
+
+    void buildReport(const drogon::HttpRequestPtr &req,
+                     std::function<void(const drogon::HttpResponsePtr &)> &&callback,
+                     std::string league);
+
+    void getReport(const drogon::HttpRequestPtr &req,
+                   std::function<void(const drogon::HttpResponsePtr &)> &&callback,
+                   std::string league);
   };
 } // namespace octopusui

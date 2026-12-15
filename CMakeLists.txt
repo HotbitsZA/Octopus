@@ -66,6 +66,7 @@ add_library(octopus_core STATIC
   src/FixtureIO.cpp
   src/Model.cpp
   src/Predictor.cpp
+  src/Report.cpp
   src/Tuner.cpp
   src/Json.cpp)
 

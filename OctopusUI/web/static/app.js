@@ -13,6 +13,7 @@ const state = {
   fixtures: [],
   predictions: [],
   bestPicks: [],
+  report: null,
   trainingTotal: 0,
   trainingOffset: null, // null -> show the newest rows
   trainingLimit: 25,
@@ -129,7 +130,9 @@ async function selectLeague(name) {
   state.trainingOffset = null;
   state.predictions = [];
   state.bestPicks = [];
+  state.report = null;
   renderPredictions();
+  renderReport();
   renderLeagues();
   await refreshLeague();
 }
@@ -158,6 +161,8 @@ async function refreshLeague() {
   $('train-model-file').textContent = league.modelPath;
   $('train-data-file').textContent = league.trainPath;
   $('manual-train-file').textContent = league.trainPath;
+  $('report-csv-file').textContent = league.reportCsvPath || '<League>_report.csv';
+  $('report-json-file').textContent = league.reportJsonPath || '<League>_report.json';
 
   renderStats(league);
 
@@ -616,6 +621,127 @@ function renderPredictions() {
   });
 }
 
+/* ---------------------------------------------------------------- reports */
+
+function outcomeBadge(result) {
+  const badge = document.createElement('span');
+  badge.className = 'result ' + outcomeClass(result);
+  badge.textContent = result === 1 ? '1' : (result === 2 ? '2' : '3');
+  badge.title = outcomeLabel(result);
+  return badge;
+}
+
+function outcomeShort(result) {
+  return result === 1 ? 'Home' : (result === 2 ? 'Draw' : 'Away');
+}
+
+function renderReportStats(report) {
+  const stats = $('report-stats');
+  clear(stats);
+  const actual = report.actual_vs_market || {};
+  const entries = [
+    { label: 'backtest matches', value: actual.samples === undefined ? '-' : actual.samples },
+    { label: 'model correct', value: number(100 * (actual.model_accuracy || 0), 1) + '%' },
+    { label: 'market correct', value: number(100 * (actual.market_accuracy || 0), 1) + '%' },
+    { label: 'value picks', value: (report.value_picks || []).length },
+    { label: 'upsets', value: (report.upsets || []).length },
+  ];
+  entries.forEach((entry) => {
+    const box = document.createElement('div');
+    box.className = 'stat';
+    const value = document.createElement('div');
+    value.className = 'value';
+    value.textContent = entry.value;
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = entry.label;
+    box.appendChild(value);
+    box.appendChild(label);
+    stats.appendChild(box);
+  });
+}
+
+function renderReportTable(id, rows, buildRow) {
+  const body = $(id).querySelector('tbody');
+  clear(body);
+  (rows || []).forEach((row) => body.appendChild(buildRow(row)));
+}
+
+function renderReport() {
+  const report = state.report;
+  const empty = $('report-empty');
+  const hasRows = !!(report && (report.value_picks || report.upsets || report.team_accuracy));
+  empty.classList.toggle('hidden', hasRows);
+  if (!report) {
+    $('report-stats').textContent = '';
+    renderReportTable('report-picks-table', [], () => document.createElement('tr'));
+    renderReportTable('report-upsets-table', [], () => document.createElement('tr'));
+    renderReportTable('report-teams-table', [], () => document.createElement('tr'));
+    return;
+  }
+
+  renderReportStats(report);
+
+  renderReportTable('report-picks-table', report.value_picks, (pick) => {
+    const row = document.createElement('tr');
+    cell(row, pick.rank, 'num');
+    cell(row, pick.home);
+    cell(row, pick.away);
+    const outcome = document.createElement('td');
+    outcome.appendChild(outcomeBadge(pick.outcome));
+    row.appendChild(outcome);
+    cell(row, number(100 * pick.probability, 1) + '%', 'num');
+    cell(row, number(pick.decimal_odds, 2), 'num');
+    cell(row, (pick.expected_value >= 0 ? '+' : '') + number(100 * pick.expected_value, 1) + '%',
+         pick.expected_value >= 0 ? 'positive' : 'negative');
+    return row;
+  });
+
+  renderReportTable('report-upsets-table', report.upsets, (upset) => {
+    const row = document.createElement('tr');
+    cell(row, upset.rank, 'num');
+    cell(row, upset.home);
+    cell(row, upset.away);
+    cell(row, outcomeShort(upset.market_favourite));
+    const model = document.createElement('td');
+    model.appendChild(outcomeBadge(upset.model_pick));
+    row.appendChild(model);
+    cell(row, number(100 * upset.model_probability, 1) + '%', 'num');
+    cell(row, number(100 * upset.probability_gap, 1) + ' pts', 'num');
+    return row;
+  });
+
+  renderReportTable('report-teams-table', report.team_accuracy, (team) => {
+    const row = document.createElement('tr');
+    cell(row, team.rank, 'num');
+    cell(row, team.team);
+    cell(row, team.matches, 'num');
+    cell(row, team.correct, 'num');
+    cell(row, number(100 * team.accuracy, 1) + '%', 'num');
+    return row;
+  });
+}
+
+async function generateReport() {
+  const button = $('generate-report');
+  button.disabled = true;
+  button.textContent = 'Generating…';
+  try {
+    const payload = await api('/api/leagues/' + encodeURIComponent(state.league) + '/report', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    state.report = payload;
+    renderReport();
+    toast('Report written to ' + (payload.paths ? payload.paths.csv : 'CSV/JSON files'), 'success');
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Generate report';
+  }
+}
+
 /* ------------------------------------------------------------------ misc */
 
 async function afterChange() {
@@ -643,6 +769,7 @@ function setup() {
   $('manual-form').addEventListener('submit', addManualResult);
   $('train-model').addEventListener('click', trainModel);
   $('run-prediction').addEventListener('click', runPrediction);
+  $('generate-report').addEventListener('click', generateReport);
   $('training-prev').addEventListener('click', () => {
     state.trainingOffset = Math.max(0, (state.trainingOffset || 0) - state.trainingLimit);
     loadTraining();

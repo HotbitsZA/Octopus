@@ -1,0 +1,53 @@
+{
+  "league": "Ligue1",
+  "temperature": 0.2175,
+  "actual_vs_market": {
+    "samples": 243,
+    "model_correct": 123,
+    "market_correct": 125,
+    "model_accuracy": 0.506173,
+    "market_accuracy": 0.514403,
+    "model_log_loss": 1.05508,
+    "model_brier": 0.62908,
+    "market_log_loss": 1.01339,
+    "market_brier": 0.608821,
+    "model_draw_recall": 0,
+    "market_draw_recall": 0,
+    "confusion": [
+      [82, 0, 25],
+      [34, 0, 25],
+      [36, 0, 41]
+    ]
+  },
+  "fixtures": [
+  ],
+  "value_picks": [
+  ],
+  "upsets": [
+  ],
+  "team_accuracy": [
+    {"rank": 1, "team_id": 12, "team": "ANGERS", "matches": 19, "correct": 14, "accuracy": 0.736842},
+    {"rank": 2, "team_id": 6, "team": "PSG", "matches": 25, "correct": 17, "accuracy": 0.68},
+    {"rank": 3, "team_id": 15, "team": "LENS", "matches": 25, "correct": 16, "accuracy": 0.64},
+    {"rank": 4, "team_id": 7, "team": "STRASBOURG", "matches": 25, "correct": 15, "accuracy": 0.6},
+    {"rank": 5, "team_id": 10, "team": "MONACO", "matches": 24, "correct": 14, "accuracy": 0.583333},
+    {"rank": 6, "team_id": 22, "team": "TROYES", "matches": 19, "correct": 11, "accuracy": 0.578947},
+    {"rank": 7, "team_id": 16, "team": "MARSEILLE", "matches": 26, "correct": 15, "accuracy": 0.576923},
+    {"rank": 8, "team_id": 21, "team": "LE_HAVRE", "matches": 26, "correct": 14, "accuracy": 0.538462},
+    {"rank": 9, "team_id": 19, "team": "LYON", "matches": 26, "correct": 14, "accuracy": 0.538462},
+    {"rank": 10, "team_id": 24, "team": "AUXERRE", "matches": 19, "correct": 10, "accuracy": 0.526316},
+    {"rank": 11, "team_id": 23, "team": "LE_MANS", "matches": 19, "correct": 10, "accuracy": 0.526316},
+    {"rank": 12, "team_id": 8, "team": "RENNES", "matches": 26, "correct": 13, "accuracy": 0.5},
+    {"rank": 13, "team_id": 2, "team": "NANTES", "matches": 19, "correct": 9, "accuracy": 0.473684},
+    {"rank": 14, "team_id": 26, "team": "PARIS_FC", "matches": 13, "correct": 6, "accuracy": 0.461538},
+    {"rank": 15, "team_id": 5, "team": "REIMS", "matches": 20, "correct": 9, "accuracy": 0.45},
+    {"rank": 16, "team_id": 14, "team": "METZ", "matches": 7, "correct": 3, "accuracy": 0.428571},
+    {"rank": 17, "team_id": 20, "team": "MONTPELLIER", "matches": 20, "correct": 8, "accuracy": 0.4},
+    {"rank": 18, "team_id": 13, "team": "BREST", "matches": 26, "correct": 10, "accuracy": 0.384615},
+    {"rank": 19, "team_id": 18, "team": "LORIENT", "matches": 26, "correct": 10, "accuracy": 0.384615},
+    {"rank": 20, "team_id": 25, "team": "TOULOUSE", "matches": 26, "correct": 10, "accuracy": 0.384615},
+    {"rank": 21, "team_id": 3, "team": "NICE", "matches": 24, "correct": 9, "accuracy": 0.375},
+    {"rank": 22, "team_id": 17, "team": "LILLE", "matches": 26, "correct": 9, "accuracy": 0.346154}
+  ]
+}
+

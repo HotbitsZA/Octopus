@@ -1,0 +1,45 @@
+# report for Bundesliga, temperature 0.270000
+# actual vs market
+samples,model_correct,market_correct,model_accuracy,market_accuracy,model_log_loss,market_log_loss,model_brier,market_brier,model_draw_recall,market_draw_recall
+257,136,137,0.529183,0.533074,0.992164,0.977395,0.591723,0.582612,0.000000,0.000000
+
+# model confusion, rows actual 1/2/3, columns predicted 1/2/3
+actual,predicted_1,predicted_2,predicted_3
+1,91,0,32
+2,35,0,26
+3,28,0,45
+
+# prediction value
+fixture,home,away,model_pick,market_favourite,model_home,model_draw,model_away,market_home,market_draw,market_away,edge_home,edge_draw,edge_away,ev_home,ev_draw,ev_away
+
+# value picks, descending by expected value
+rank,fixture,home,away,outcome,probability,decimal_odds,expected_value
+
+# upset watchlist, model vs market favourite
+rank,fixture,home,away,market_favourite,model_pick,market_probability,model_probability,probability_gap,decimal_odds,expected_value
+
+# team prediction accuracy, descending (both teams credited per evaluated match)
+rank,team_id,team,matches,correct,accuracy
+1,24,24,5,4,0.800000
+2,3,BORUSSIA_DORTMUND,28,20,0.714286
+3,7,FREIBURG,29,20,0.689655
+4,23,23,6,4,0.666667
+5,17,WERDER_BREMEN,29,19,0.655172
+6,2,BAYERN_MUNICH,28,18,0.642857
+7,10,LEIPZIG,28,18,0.642857
+8,18,WOLFSBURG,23,14,0.608696
+9,1,AUGSBURG,29,16,0.551724
+10,11,BAYER_LEVERKUSEN,28,15,0.535714
+11,8,HERTHA_BERLIN,17,9,0.529412
+12,22,ELVERSBERG,6,3,0.500000
+13,14,PADERBORN,6,3,0.500000
+14,16,UNION_BERLIN,29,14,0.482759
+15,6,EINTRACHT_FRANKFURT,29,13,0.448276
+16,21,HAMBURGER_SV,29,13,0.448276
+17,12,MAINZ_05,29,13,0.448276
+18,9,HOFFENHEIM,28,12,0.428571
+19,5,FC_KOLN,29,12,0.413793
+20,13,MONCHENGLADBACH,29,12,0.413793
+21,19,VFB_STUTTGART,27,11,0.407407
+22,15,SCHALKE_04,23,9,0.391304
+

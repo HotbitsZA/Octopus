@@ -50,6 +50,7 @@
         <nav class="tabs">
           <button class="tab active" data-tab="fixtures" type="button">Fixtures</button>
           <button class="tab" data-tab="predictions" type="button">Predictions</button>
+          <button class="tab" data-tab="reports" type="button">Reports</button>
           <button class="tab" data-tab="training" type="button">Training data</button>
         </nav>
 
@@ -176,6 +177,68 @@
               </table>
             </div>
             <p id="predictions-empty" class="hint">No prediction yet.</p>
+          </div>
+        </section>
+
+        <!-- ------------------------------------------------ reports -->
+        <section class="tab-panel" id="tab-reports">
+          <div class="card">
+            <div class="card-head">
+              <h3>Derived report</h3>
+              <div class="card-actions">
+                <button id="generate-report" class="primary" type="button">Generate report</button>
+              </div>
+            </div>
+            <p class="hint">
+              Combines prediction value, upset flags, a chronological check against the
+              market and a team-by-team accuracy ranking. Writes
+              <code id="report-csv-file">&lt;League&gt;_report.csv</code> and
+              <code id="report-json-file">&lt;League&gt;_report.json</code>.
+            </p>
+            <div id="report-stats" class="stat-row"></div>
+            <p id="report-empty" class="hint">Generate a report for this league.</p>
+          </div>
+
+          <div class="card">
+            <h3>Value picks</h3>
+            <p class="hint">Positive expected value across all 1/2/3 outcomes, ranked by EV.</p>
+            <div class="table-wrap">
+              <table id="report-picks-table">
+                <thead>
+                  <tr><th>#</th><th>Home</th><th>Away</th><th>Pick</th><th>Prob</th><th>Odds</th><th>EV</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Upset watchlist</h3>
+            <p class="hint">Matches where the model's top call differs from the market favourite.</p>
+            <div class="table-wrap">
+              <table id="report-upsets-table">
+                <thead>
+                  <tr><th>#</th><th>Home</th><th>Away</th><th>Market</th><th>Model</th><th>Model&nbsp;%</th><th>Gap</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Team prediction accuracy</h3>
+            <p class="hint">
+              Both teams are credited in every evaluated match. Correct means the model's
+              1/2/3 call matched the actual win, draw or loss. Sorted highest percentage first.
+            </p>
+            <div class="table-wrap">
+              <table id="report-teams-table">
+                <thead>
+                  <tr><th>#</th><th>Team</th><th>Matches</th><th>Correct</th><th>Accuracy</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
           </div>
         </section>
 

@@ -30,7 +30,7 @@ DROGON_TEST(ApiRoutesAreRegistered)
   // The route table has to contain the API. When it is empty every request
   // is answered with a 404 and the front end is empty.
   const auto routes = drogon::app().getHandlersInfo();
-  REQUIRE(routes.size() >= 12);
+  REQUIRE(routes.size() >= 14);
 
   bool found = false;
   for (const auto &route : routes)
@@ -329,6 +329,47 @@ DROGON_TEST(ApiTrainAndPredict)
 
   const auto written = league.read("_predictions.csv");
   CHECK(written.find("1,3,1.9,3.5,4.2,5,2") != std::string::npos);
+}
+
+DROGON_TEST(ApiReport)
+{
+  TempLeague league;
+  octopusui::test::post("/api/leagues/" + league.name() + "/fixtures", fixtureJson);
+  octopusui::test::post("/api/leagues/" + league.name() + "/train", "{}");
+
+  const auto report =
+      octopusui::test::post("/api/leagues/" + league.name() + "/report", "{}");
+  CHECK(report.result == drogon::ReqResult::Ok);
+  CHECK(report.status == drogon::k200OK);
+  REQUIRE(report.hasJson);
+  CHECK(report.json["league"].asString() == league.name());
+  REQUIRE(report.json["fixtures"].isArray());
+  CHECK(report.json["fixtures"].size() == 1);
+  REQUIRE(report.json["value_picks"].isArray());
+  REQUIRE(report.json["upsets"].isArray());
+  REQUIRE(report.json["team_accuracy"].isArray());
+  CHECK(report.json.isMember("paths"));
+  CHECK(league.exists("_report.csv"));
+  CHECK(league.exists("_report.json"));
+
+  const auto saved = octopusui::test::get("/api/leagues/" + league.name() + "/report");
+  CHECK(saved.status == drogon::k200OK);
+  REQUIRE(saved.hasJson);
+  CHECK(saved.json["league"].asString() == league.name());
+
+  const auto leagues = octopusui::test::get("/api/leagues");
+  REQUIRE(leagues.hasJson);
+  bool found = false;
+  for (const auto &entry : leagues.json["leagues"])
+  {
+    if (entry["name"].asString() == league.name())
+    {
+      found = true;
+      CHECK(entry.isMember("reportCsvPath"));
+      CHECK(entry.isMember("reportJsonPath"));
+    }
+  }
+  CHECK(found);
 }
 
 DROGON_TEST(ApiErrors)

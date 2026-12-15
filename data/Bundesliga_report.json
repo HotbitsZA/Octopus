@@ -1,0 +1,53 @@
+{
+  "league": "Bundesliga",
+  "temperature": 0.27,
+  "actual_vs_market": {
+    "samples": 257,
+    "model_correct": 136,
+    "market_correct": 137,
+    "model_accuracy": 0.529183,
+    "market_accuracy": 0.533074,
+    "model_log_loss": 0.992164,
+    "model_brier": 0.591723,
+    "market_log_loss": 0.977395,
+    "market_brier": 0.582612,
+    "model_draw_recall": 0,
+    "market_draw_recall": 0,
+    "confusion": [
+      [91, 0, 32],
+      [35, 0, 26],
+      [28, 0, 45]
+    ]
+  },
+  "fixtures": [
+  ],
+  "value_picks": [
+  ],
+  "upsets": [
+  ],
+  "team_accuracy": [
+    {"rank": 1, "team_id": 24, "team": "24", "matches": 5, "correct": 4, "accuracy": 0.8},
+    {"rank": 2, "team_id": 3, "team": "BORUSSIA_DORTMUND", "matches": 28, "correct": 20, "accuracy": 0.714286},
+    {"rank": 3, "team_id": 7, "team": "FREIBURG", "matches": 29, "correct": 20, "accuracy": 0.689655},
+    {"rank": 4, "team_id": 23, "team": "23", "matches": 6, "correct": 4, "accuracy": 0.666667},
+    {"rank": 5, "team_id": 17, "team": "WERDER_BREMEN", "matches": 29, "correct": 19, "accuracy": 0.655172},
+    {"rank": 6, "team_id": 2, "team": "BAYERN_MUNICH", "matches": 28, "correct": 18, "accuracy": 0.642857},
+    {"rank": 7, "team_id": 10, "team": "LEIPZIG", "matches": 28, "correct": 18, "accuracy": 0.642857},
+    {"rank": 8, "team_id": 18, "team": "WOLFSBURG", "matches": 23, "correct": 14, "accuracy": 0.608696},
+    {"rank": 9, "team_id": 1, "team": "AUGSBURG", "matches": 29, "correct": 16, "accuracy": 0.551724},
+    {"rank": 10, "team_id": 11, "team": "BAYER_LEVERKUSEN", "matches": 28, "correct": 15, "accuracy": 0.535714},
+    {"rank": 11, "team_id": 8, "team": "HERTHA_BERLIN", "matches": 17, "correct": 9, "accuracy": 0.529412},
+    {"rank": 12, "team_id": 22, "team": "ELVERSBERG", "matches": 6, "correct": 3, "accuracy": 0.5},
+    {"rank": 13, "team_id": 14, "team": "PADERBORN", "matches": 6, "correct": 3, "accuracy": 0.5},
+    {"rank": 14, "team_id": 16, "team": "UNION_BERLIN", "matches": 29, "correct": 14, "accuracy": 0.482759},
+    {"rank": 15, "team_id": 6, "team": "EINTRACHT_FRANKFURT", "matches": 29, "correct": 13, "accuracy": 0.448276},
+    {"rank": 16, "team_id": 21, "team": "HAMBURGER_SV", "matches": 29, "correct": 13, "accuracy": 0.448276},
+    {"rank": 17, "team_id": 12, "team": "MAINZ_05", "matches": 29, "correct": 13, "accuracy": 0.448276},
+    {"rank": 18, "team_id": 9, "team": "HOFFENHEIM", "matches": 28, "correct": 12, "accuracy": 0.428571},
+    {"rank": 19, "team_id": 5, "team": "FC_KOLN", "matches": 29, "correct": 12, "accuracy": 0.413793},
+    {"rank": 20, "team_id": 13, "team": "MONCHENGLADBACH", "matches": 29, "correct": 12, "accuracy": 0.413793},
+    {"rank": 21, "team_id": 19, "team": "VFB_STUTTGART", "matches": 27, "correct": 11, "accuracy": 0.407407},
+    {"rank": 22, "team_id": 15, "team": "SCHALKE_04", "matches": 23, "correct": 9, "accuracy": 0.391304}
+  ]
+}
+

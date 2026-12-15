@@ -75,7 +75,8 @@ else()
         "${OCTOPUS_ROOT}/src/DataLoader.cpp"
         "${OCTOPUS_ROOT}/src/FixtureIO.cpp"
         "${OCTOPUS_ROOT}/src/Model.cpp"
-        "${OCTOPUS_ROOT}/src/Predictor.cpp")
+        "${OCTOPUS_ROOT}/src/Predictor.cpp"
+        "${OCTOPUS_ROOT}/src/Report.cpp")
     target_include_directories(octopus_ui_core PUBLIC "${OCTOPUS_ROOT}/include")
     target_link_libraries(octopus_ui_core PUBLIC octopus_ui_dlib)
     target_compile_options(octopus_ui_core PRIVATE -Wall -Wextra)

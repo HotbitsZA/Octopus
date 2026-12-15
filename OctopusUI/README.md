@@ -138,6 +138,27 @@ The predicted fixtures are ranked and the top three shown. The same ranking is
 written as `# pick ...` comments at the top of `<League>_predictions.csv`; the
 data rows are unchanged.
 
+## Reports
+
+The **Reports** tab generates a league report and renders four sections:
+
+* **Value picks** — positive expected value across every `1`/`2`/`3` outcome,
+  not only the model's primary call.
+* **Upset watchlist** — pending fixtures where the model's top pick differs
+  from the market favourite.
+* **Actual vs market** — a chronological holdout comparison of model and
+  market accuracy, log loss, Brier score and draw recall, plus a confusion
+  matrix.
+* **Team prediction accuracy** — every evaluated match credits both teams. A
+  match is correct when the model's predicted `1`/`2`/`3` result matched the
+  actual one (win, draw or loss). The table is sorted by descending percentage.
+
+Generating a report writes `<League>_report.csv` and `<League>_report.json`
+next to the league files. `POST /api/leagues/{league}/report` accepts optional
+`upsetMinProbability`, `upsetMinGap`, `maxPicks`, `maxUpsets` and
+`useModelState` fields; `GET` returns the latest saved JSON report. The
+league list also exposes `reportCsvPath` and `reportJsonPath`.
+
 ## The API
 
 Everything the front end does is available as JSON as well.
@@ -155,6 +176,8 @@ Everything the front end does is available as JSON as well.
 | `GET` | `/api/leagues/{league}/training` | the rows of the training file |
 | `POST` | `/api/leagues/{league}/train` | train the league model |
 | `POST` | `/api/leagues/{league}/predict` | predict the pending fixtures |
+| `POST` | `/api/leagues/{league}/report` | build and write the derived report |
+| `GET` | `/api/leagues/{league}/report` | read the latest saved report |
 
 A fixture is posted like this (odds must be positive):
 

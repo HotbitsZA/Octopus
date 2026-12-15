@@ -1,0 +1,57 @@
+{
+  "league": "EPL",
+  "temperature": 0.34,
+  "actual_vs_market": {
+    "samples": 300,
+    "model_correct": 158,
+    "market_correct": 166,
+    "model_accuracy": 0.526667,
+    "market_accuracy": 0.553333,
+    "model_log_loss": 0.978465,
+    "model_brier": 0.581279,
+    "market_log_loss": 0.965786,
+    "market_brier": 0.572305,
+    "model_draw_recall": 0,
+    "market_draw_recall": 0,
+    "confusion": [
+      [102, 0, 35],
+      [35, 0, 36],
+      [36, 0, 56]
+    ]
+  },
+  "fixtures": [
+  ],
+  "value_picks": [
+  ],
+  "upsets": [
+  ],
+  "team_accuracy": [
+    {"rank": 1, "team_id": 15, "team": "SHEFFIELD_UNITED", "matches": 7, "correct": 6, "accuracy": 0.857143},
+    {"rank": 2, "team_id": 5, "team": "BURNELY", "matches": 6, "correct": 5, "accuracy": 0.833333},
+    {"rank": 3, "team_id": 26, "team": "COVENTRY_CITY", "matches": 11, "correct": 8, "accuracy": 0.727273},
+    {"rank": 4, "team_id": 13, "team": "NEWCASTLE_UNITED", "matches": 30, "correct": 21, "accuracy": 0.7},
+    {"rank": 5, "team_id": 11, "team": "MANCHESTER_CITY", "matches": 30, "correct": 20, "accuracy": 0.666667},
+    {"rank": 6, "team_id": 19, "team": "WEST_HAM_UNITED", "matches": 24, "correct": 16, "accuracy": 0.666667},
+    {"rank": 7, "team_id": 12, "team": "MANCHESTER_UNITED", "matches": 29, "correct": 19, "accuracy": 0.655172},
+    {"rank": 8, "team_id": 10, "team": "LIVERPOOL", "matches": 31, "correct": 19, "accuracy": 0.612903},
+    {"rank": 9, "team_id": 1, "team": "ARSENAL", "matches": 30, "correct": 18, "accuracy": 0.6},
+    {"rank": 10, "team_id": 9, "team": "LEICESTER_CITY", "matches": 17, "correct": 10, "accuracy": 0.588235},
+    {"rank": 11, "team_id": 23, "team": "FULHAM", "matches": 30, "correct": 17, "accuracy": 0.566667},
+    {"rank": 12, "team_id": 16, "team": "SOUTHAMPTON", "matches": 16, "correct": 9, "accuracy": 0.5625},
+    {"rank": 13, "team_id": 21, "team": "LEEDS_UNITED", "matches": 24, "correct": 13, "accuracy": 0.541667},
+    {"rank": 14, "team_id": 2, "team": "ASTON_VILLA", "matches": 31, "correct": 16, "accuracy": 0.516129},
+    {"rank": 15, "team_id": 4, "team": "BOURNEMOUTH", "matches": 31, "correct": 16, "accuracy": 0.516129},
+    {"rank": 16, "team_id": 7, "team": "CRYSTAL_PALACE", "matches": 30, "correct": 15, "accuracy": 0.5},
+    {"rank": 17, "team_id": 27, "team": "IPSWICH_TOWN", "matches": 6, "correct": 3, "accuracy": 0.5},
+    {"rank": 18, "team_id": 25, "team": "NOTTINGHAM_FOREST", "matches": 31, "correct": 15, "accuracy": 0.483871},
+    {"rank": 19, "team_id": 3, "team": "BRIGHTON_HOVE_ALBION", "matches": 29, "correct": 14, "accuracy": 0.482759},
+    {"rank": 20, "team_id": 20, "team": "WOLVERHAMPTON_WANDERERS", "matches": 23, "correct": 10, "accuracy": 0.434783},
+    {"rank": 21, "team_id": 29, "team": "BRENTFORD", "matches": 7, "correct": 3, "accuracy": 0.428571},
+    {"rank": 22, "team_id": 17, "team": "TOTTENHAM_HOTSPUR", "matches": 31, "correct": 13, "accuracy": 0.419355},
+    {"rank": 23, "team_id": 8, "team": "EVERTON", "matches": 30, "correct": 11, "accuracy": 0.366667},
+    {"rank": 24, "team_id": 6, "team": "CHELSEA", "matches": 29, "correct": 9, "accuracy": 0.310345},
+    {"rank": 25, "team_id": 24, "team": "SUNDERLAND", "matches": 30, "correct": 9, "accuracy": 0.3},
+    {"rank": 26, "team_id": 28, "team": "HULL_CITY", "matches": 7, "correct": 1, "accuracy": 0.142857}
+  ]
+}
+

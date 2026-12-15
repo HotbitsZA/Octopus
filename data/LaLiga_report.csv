@@ -1,0 +1,47 @@
+# report for LaLiga, temperature 0.462500
+# actual vs market
+samples,model_correct,market_correct,model_accuracy,market_accuracy,model_log_loss,market_log_loss,model_brier,market_brier,model_draw_recall,market_draw_recall
+311,170,173,0.546624,0.556270,0.974674,0.968448,0.579158,0.573782,0.000000,0.013699
+
+# model confusion, rows actual 1/2/3, columns predicted 1/2/3
+actual,predicted_1,predicted_2,predicted_3
+1,117,0,29
+2,47,0,26
+3,38,1,53
+
+# prediction value
+fixture,home,away,model_pick,market_favourite,model_home,model_draw,model_away,market_home,market_draw,market_away,edge_home,edge_draw,edge_away,ev_home,ev_draw,ev_away
+
+# value picks, descending by expected value
+rank,fixture,home,away,outcome,probability,decimal_odds,expected_value
+
+# upset watchlist, model vs market favourite
+rank,fixture,home,away,market_favourite,model_pick,market_probability,model_probability,probability_gap,decimal_odds,expected_value
+
+# team prediction accuracy, descending (both teams credited per evaluated match)
+rank,team_id,team,matches,correct,accuracy
+1,3,ATLETICO_MADRID,31,23,0.741935
+2,4,BARCELONA,32,23,0.718750
+3,27,DEPORTIVO_LA_CORUNA,13,9,0.692308
+4,15,REAL_MADRID,32,20,0.625000
+5,16,REAL_SOCIEDAD,32,20,0.625000
+6,9,GRANADA,8,5,0.625000
+7,23,ELCHE,23,14,0.608696
+8,7,ESPANYOL,23,14,0.608696
+9,13,OSASUNA,31,18,0.580645
+10,20,VILLAREAL,31,18,0.580645
+11,17,REAL_VALLADOLID,18,10,0.555556
+12,1,ATHLETIC_BILBAO,30,16,0.533333
+13,26,RAYO_VALLECANO,32,17,0.531250
+14,8,GETAFE,31,16,0.516129
+15,25,RACING_SANTANDER,32,16,0.500000
+16,5,CELTA_VIGO,30,15,0.500000
+17,11,LEVANTE,6,3,0.500000
+18,19,VALENCIA,32,15,0.468750
+19,18,SEVILLA,30,14,0.466667
+20,24,MALAGA,31,14,0.451613
+21,14,REAL_BETIS,31,14,0.451613
+22,22,CADIZ,25,11,0.440000
+23,12,MALLORCA,26,11,0.423077
+24,2,DERPORTIVO_ALAVES,12,4,0.333333
+

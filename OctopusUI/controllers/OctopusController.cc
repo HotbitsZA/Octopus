@@ -3,7 +3,9 @@
 #include <json/json.h>
 
 #include <cstdlib>
+#include <fstream>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -139,6 +141,22 @@ namespace octopusui
       return true;
     }
 
+    Json::Value reportJson(const octopus::LeagueReport &report)
+    {
+      Json::Value body;
+      Json::CharReaderBuilder builder;
+      std::istringstream input(octopus::reportToJson(report));
+      std::string errors;
+      if (!Json::parseFromStream(builder, input, &body, &errors))
+        throw std::runtime_error("could not serialise report: " + errors);
+
+      const auto info = store().leagueInfo(report.league);
+      body["paths"] = Json::Value(Json::objectValue);
+      body["paths"]["csv"] = info.reportCsvPath;
+      body["paths"]["json"] = info.reportJsonPath;
+      return body;
+    }
+
     /// Wrap a handler body so that every exception becomes a JSON error.
     template <typename Function>
     void handle(const std::function<void(const drogon::HttpResponsePtr &)> &callback,
@@ -176,6 +194,8 @@ namespace octopusui
         entry["predictPath"] = league.predictPath;
         entry["modelPath"] = league.modelPath;
         entry["predictionsPath"] = league.predictionsPath;
+        entry["reportCsvPath"] = league.reportCsvPath;
+        entry["reportJsonPath"] = league.reportJsonPath;
         leagues.append(entry);
       }
       body["leagues"] = leagues;
@@ -508,6 +528,73 @@ namespace octopusui
       body["predictions"] = list;
       body["bestPicks"] = picks;
       body["path"] = store().leagueInfo(league).predictionsPath;
+      callback(drogon::HttpResponse::newHttpJsonResponse(body)); });
+  }
+
+  void OctopusController::buildReport(const drogon::HttpRequestPtr &req,
+                                      std::function<void(const drogon::HttpResponsePtr &)> &&callback,
+                                      std::string league)
+  {
+    handle(callback, [&]()
+           {
+      double minProbability = 0.30;
+      double minGap = 0.10;
+      int maxPicks = 3;
+      int maxUpsets = 10;
+      bool useModelState = true;
+      if (const auto json = req->getJsonObject())
+      {
+        std::string error;
+        if (json->isMember("upsetMinProbability") &&
+            readNumber(*json, "upsetMinProbability", minProbability, error))
+        {
+          // accepted
+        }
+        if (json->isMember("upsetMinGap") && readNumber(*json, "upsetMinGap", minGap, error))
+        {
+          // accepted
+        }
+        if (json->isMember("maxPicks") && readInt(*json, "maxPicks", maxPicks, error))
+        {
+          // accepted
+        }
+        if (json->isMember("maxUpsets") && readInt(*json, "maxUpsets", maxUpsets, error))
+        {
+          // accepted
+        }
+        if (json->isMember("useModelState"))
+          useModelState = (*json)["useModelState"].asBool();
+      }
+
+      const auto report = store().buildReport(
+          league, minProbability, minGap,
+          static_cast<std::size_t>(std::max(0, maxPicks)),
+          static_cast<std::size_t>(std::max(0, maxUpsets)), useModelState);
+      callback(drogon::HttpResponse::newHttpJsonResponse(reportJson(report))); });
+  }
+
+  void OctopusController::getReport(const drogon::HttpRequestPtr & /*req*/,
+                                    std::function<void(const drogon::HttpResponsePtr &)> &&callback,
+                                    std::string league)
+  {
+    handle(callback, [&]()
+           {
+      const auto info = store().leagueInfo(league);
+      std::ifstream input(info.reportJsonPath);
+      if (!input)
+        throw std::runtime_error("no report for '" + league + "' - generate one first");
+      std::ostringstream bufferStream;
+      bufferStream << input.rdbuf();
+      std::istringstream buffer(bufferStream.str());
+
+      Json::Value body;
+      Json::CharReaderBuilder builder;
+      std::string errors;
+      if (!Json::parseFromStream(builder, buffer, &body, &errors))
+        throw std::runtime_error("could not read report: " + errors);
+      body["paths"] = Json::Value(Json::objectValue);
+      body["paths"]["csv"] = info.reportCsvPath;
+      body["paths"]["json"] = info.reportJsonPath;
       callback(drogon::HttpResponse::newHttpJsonResponse(body)); });
   }
 } // namespace octopusui

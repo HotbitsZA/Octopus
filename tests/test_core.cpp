@@ -18,6 +18,7 @@
 #include "octopus/FixtureIO.h"
 #include "octopus/Model.h"
 #include "octopus/Predictor.h"
+#include "octopus/Report.h"
 #include "octopus/StringUtil.h"
 #include "octopus/TeamMap.h"
 #include "octopus/Tuner.h"
@@ -321,6 +322,72 @@ namespace
     check(!loose.predict(f).hedge.empty(), "hedge emitted when margin is large");
   }
 
+  void testReportMath()
+  {
+    std::cout << "[Report]\n";
+    // Decimal odds: 2/3.5/4 -> raw 0.5/0.2857/0.25, margin removed.
+    const auto market = octopus::marketProbabilities({{2.0, 3.5, 4.0}}, false);
+    const double total = 0.5 + 1.0 / 3.5 + 0.25;
+    check(nearlyEqual(market[0], 0.5 / total) && nearlyEqual(market[1], (1.0 / 3.5) / total) &&
+              nearlyEqual(market[2], 0.25 / total),
+          "bookmaker margin is removed from market probabilities");
+    check(nearlyEqual(market[0] + market[1] + market[2], 1.0, 1e-12),
+          "market probabilities sum to one");
+    check(nearlyEqual(octopus::toDecimalOdds(0.93, true), 1.93),
+          "fractional price converts to decimal");
+    check(nearlyEqual(octopus::toDecimalOdds(1.93, false), 1.93),
+          "decimal price is passed through");
+
+    // Upsets and value picks are derived from model probabilities vs market.
+    auto samples = makeSynthetic(400);
+    octopus::Model model;
+    octopus::TrainParams params;
+    params.numThreads = 2;
+    params.maxIterations = 2000;
+    model.train(samples, params);
+
+    octopus::ReportOptions options;
+    options.league = "Test";
+    options.training = samples;
+    options.fixtures = {samples[0].features, samples[1].features};
+    options.upsetMinProbability = 0.0;
+    options.upsetMinGap = 0.0;
+    octopus::LeagueReport report;
+    const bool backtest = octopus::buildReport(model, options, report);
+    check(backtest, "chronological backtest is available on a larger sample");
+    check(report.fixtures.size() == 2, "every fixture is reported");
+    check(report.actualVsMarket.samples > 0, "backtest evaluates the newest block");
+    check(!report.actualVsMarket.teamAccuracy.empty(),
+          "team accuracy table contains both sides of evaluated matches");
+    if (!report.actualVsMarket.teamAccuracy.empty())
+    {
+      check(report.actualVsMarket.teamAccuracy.front().accuracy >=
+                report.actualVsMarket.teamAccuracy.back().accuracy,
+            "team accuracy is sorted descending");
+    }
+    for (std::size_t i = 1; i < report.actualVsMarket.teamAccuracy.size(); ++i)
+    {
+      const auto &a = report.actualVsMarket.teamAccuracy[i - 1];
+      const auto &b = report.actualVsMarket.teamAccuracy[i];
+      check(a.accuracy > b.accuracy || (a.correct > b.correct) ||
+                (a.matches > b.matches) || (a.team < b.team),
+            "team accuracy ties are broken deterministically");
+    }
+
+    const std::string csv = octopus::reportToCsv(report);
+    const std::string json = octopus::reportToJson(report);
+    check(csv.find("team prediction accuracy") != std::string::npos,
+          "CSV report includes the team accuracy section");
+    check(json.find("\"team_accuracy\"") != std::string::npos,
+          "JSON report includes the team accuracy section");
+    check(json.find("\"market_log_loss\"") != std::string::npos,
+          "JSON report includes the market comparison metrics");
+
+    const auto pickReport = report;
+    for (const auto &pick : pickReport.valuePicks)
+      check(pick.expectedValue > 0.0, "value picks have positive expected value");
+  }
+
   void testTuner()
   {
     std::cout << "[Tuner]\n";
@@ -393,6 +460,7 @@ int main()
   testModelTrainSaveLoad();
   testModelIgnoresTeamIds();
   testPredictorHedge();
+  testReportMath();
   testTuner();
 
   if (g_failures == 0)
