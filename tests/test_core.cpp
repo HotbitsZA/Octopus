@@ -275,7 +275,7 @@ namespace
     f[octopus::kAwayTeam] = 9.0;
 
     const octopus::ModelFeatureVector m = octopus::toModelFeatures(f);
-    check(m.size() == octopus::kModelFeatureCount && m[0] == 2.0 && m[1] == 1.5 &&
+    check(m.size() == octopus::kBaseModelFeatureCount && m[0] == 2.0 && m[1] == 1.5 &&
               m[2] == 3.4 && m[3] == 4.5 && m[4] == 5.0,
           "toModelFeatures selects positions and odds only");
 

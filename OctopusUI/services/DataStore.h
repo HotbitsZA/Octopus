@@ -134,6 +134,10 @@ namespace octopusui
     double marketLogLoss = 0.0;
     double modelBrier = 0.0;
     double marketBrier = 0.0;
+    double drawRecall = 0.0;
+    double baselineAccuracy = 0.0;
+    double baselineLogLoss = 0.0;
+    double baselineDrawRecall = 0.0;
     double temperature = 1.0;
     std::string modelPath;
   };

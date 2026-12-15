@@ -297,10 +297,21 @@ namespace
       temperature = validationModel.temperature();
       const auto metrics = octopus::evaluateForecasts(
           validationModel, testSet, samplesUseFractionalOdds(samples));
+      octopus::TrainParams previousParams = params;
+      previousParams.homeAdvantage = 0.0;
+      previousParams.marketAdjustedForm = false;
+      octopus::Model previousModel;
+      previousModel.train(fitSet, previousParams);
+      previousModel.calibrate(calibrationSet);
+      const auto previous = octopus::evaluateForecasts(
+          previousModel, testSet, samplesUseFractionalOdds(samples));
       std::cout << "chronological holdout (" << metrics.total << " matches; calibrated temperature "
                 << std::fixed << std::setprecision(2) << temperature << "):\n"
                 << "  model:  accuracy " << (100.0 * metrics.modelCorrect / metrics.total)
                 << "%, log loss " << metrics.modelLogLoss << ", Brier " << metrics.modelBrier << "\n"
+                << "          draw recall " << (100.0 * metrics.modelDrawRecall()) << "%\n"
+                << "  previous model: log loss " << previous.modelLogLoss << ", draw recall "
+                << (100.0 * previous.modelDrawRecall()) << "%\n"
                 << "  market: accuracy " << (100.0 * metrics.marketCorrect / metrics.total)
                 << "%, log loss " << metrics.marketLogLoss << ", Brier " << metrics.marketBrier << "\n";
     }
@@ -634,9 +645,11 @@ namespace
       std::cout << "chronological evaluation (" << metrics.total << " matches):\n"
                 << "  model:  accuracy " << std::fixed << std::setprecision(2)
                 << (100.0 * metrics.modelCorrect / metrics.total) << "%, log loss "
-                << metrics.modelLogLoss << ", Brier " << metrics.modelBrier << "\n"
+                << metrics.modelLogLoss << ", Brier " << metrics.modelBrier
+                << ", draw recall " << (100.0 * metrics.modelDrawRecall()) << "%\n"
                 << "  market: accuracy " << (100.0 * metrics.marketCorrect / metrics.total)
-                << "%, log loss " << metrics.marketLogLoss << ", Brier " << metrics.marketBrier << "\n";
+                << "%, log loss " << metrics.marketLogLoss << ", Brier " << metrics.marketBrier
+                << ", draw recall " << (100.0 * metrics.marketDrawRecall()) << "%\n";
     return 0;
   }
 

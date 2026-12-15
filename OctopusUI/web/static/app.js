@@ -467,9 +467,12 @@ async function trainModel() {
       ? 'Trained on ' + payload.samples + ' matches. Chronological holdout (' + payload.validationSamples +
         '): accuracy ' + number(payload.accuracy * 100, 1) + '% vs market ' +
         number(payload.marketAccuracy * 100, 1) + '%, log loss ' +
-        number(payload.modelLogLoss, 3) + ' vs market ' + number(payload.marketLogLoss, 3) +
+        number(payload.modelLogLoss, 3) + ' vs previous model ' + number(payload.baselineLogLoss, 3) +
+        ' / market ' + number(payload.marketLogLoss, 3) +
         ', Brier ' + number(payload.modelBrier, 3) + ' vs market ' + number(payload.marketBrier, 3) +
-        ', temperature ' + number(payload.temperature, 2) + '. (' + payload.model + ')'
+        ', draw recall ' + number(payload.drawRecall * 100, 1) + '% vs previous model ' +
+        number(payload.baselineDrawRecall * 100, 1) + '%, temperature ' +
+        number(payload.temperature, 2) + '. (' + payload.model + ')'
       : 'Trained on ' + payload.samples + ' matches. Need more history for a chronological calibration report. (' +
         payload.model + ')';
     toast('Model trained on ' + payload.samples + ' matches', 'success');

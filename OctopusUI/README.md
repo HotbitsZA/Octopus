@@ -94,12 +94,13 @@ homeTeam, homePos, homeOdds, drawOdds, awayOdds, awayPos, awayTeam
 ```
 
 The team ids identify fixtures, drive the team names in the UI, and key the
-outcome-derived Elo ratings and recent points form. The SVM uses `homePos`,
-`homeOdds`, `drawOdds`, `awayOdds`, `awayPos`, pre-match home-minus-away Elo,
-and the difference between each team's points per match over its last five
-games. Raw ids are not model inputs. Training rows must be in chronological
-order because the files do not contain dates; ratings and form update in file
-order. Existing CSV rows remain unchanged.
+outcome-derived Elo ratings and recent form adjusted by odds-implied expected
+points. The SVM uses `homePos`, `homeOdds`, `drawOdds`, `awayOdds`, `awayPos`,
+pre-match home-minus-away Elo, and each team's average points above expectation
+over its last five games. Elo includes a home advantage, so away results earn
+more rating when they exceed expectation. Raw ids are not model inputs.
+Training rows must be in chronological order because the files do not contain
+dates; ratings and form update in file order. Existing CSV rows remain unchanged.
 
 The pending fixture file is the hand-off point to the prediction pipeline. It
 is written in exactly the format the command line tool expects, so the two

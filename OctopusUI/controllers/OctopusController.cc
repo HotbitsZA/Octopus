@@ -442,6 +442,10 @@ namespace octopusui
       body["marketLogLoss"] = report.marketLogLoss;
       body["modelBrier"] = report.modelBrier;
       body["marketBrier"] = report.marketBrier;
+      body["drawRecall"] = report.drawRecall;
+      body["baselineAccuracy"] = report.baselineAccuracy;
+      body["baselineLogLoss"] = report.baselineLogLoss;
+      body["baselineDrawRecall"] = report.baselineDrawRecall;
       body["temperature"] = report.temperature;
       body["model"] = report.modelPath;
       callback(drogon::HttpResponse::newHttpJsonResponse(body)); });

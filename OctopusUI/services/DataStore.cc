@@ -749,6 +749,8 @@ namespace octopusui
     params.numThreads = 4;
     double temperature = 1.0;
     octopus::ForecastMetrics validation;
+    octopus::ForecastMetrics previousValidation;
+    const bool fractionalOdds = usesFractionalOdds(paths.train, teamMap);
     bool hasValidation = false;
     if (samples.size() >= 90)
     {
@@ -769,7 +771,15 @@ namespace octopusui
           validationModel.calibrate(calibration);
           temperature = validationModel.temperature();
           validation = octopus::evaluateForecasts(
-              validationModel, test, usesFractionalOdds(paths.train, teamMap));
+              validationModel, test, fractionalOdds);
+          octopus::TrainParams previousParams = params;
+          previousParams.homeAdvantage = 0.0;
+          previousParams.marketAdjustedForm = false;
+          octopus::Model previousModel;
+          previousModel.train(fit, previousParams);
+          previousModel.calibrate(calibration);
+          previousValidation = octopus::evaluateForecasts(
+              previousModel, test, fractionalOdds);
           hasValidation = true;
         }
       }
@@ -792,6 +802,10 @@ namespace octopusui
       report.marketLogLoss = validation.marketLogLoss;
       report.modelBrier = validation.modelBrier;
       report.marketBrier = validation.marketBrier;
+      report.drawRecall = validation.modelDrawRecall();
+      report.baselineAccuracy = (double)previousValidation.modelCorrect / previousValidation.total;
+      report.baselineLogLoss = previousValidation.modelLogLoss;
+      report.baselineDrawRecall = previousValidation.modelDrawRecall();
     }
     report.modelPath = paths.model;
     return report;

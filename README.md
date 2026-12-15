@@ -46,15 +46,18 @@ fields may contain spaces:
 Team fields may be numeric ids (canonical) **or** names, if you pass a team map
 (`--teams FILE`, lines of `Name,Id`). Team ids identify fixtures and key each
 team's Elo rating. The SVM sees the two positions, three odds, the
-home-minus-away Elo difference, and each team's points per match over its last
-five completed games. It never sees raw numeric ids, which have no meaningful
-ordering.
+home-minus-away Elo difference, and each team's average points-above-market-
+expectation over its last five completed games. It never sees raw numeric ids,
+which have no meaningful ordering.
 
-Elo starts each team at 1500 and updates after each training row (home win = 1,
-draw = 0.5, away win = 0; K = 20). Training rows therefore need to be in
-chronological match order. The CSV format has no dates, so Octopus uses file
-order; append new finished matches at the end. Existing CSV files remain
-compatible, and models must be retrained to use these history-based features.
+Elo starts each team at 1500, uses a 60-point home advantage, and updates after
+each training row (home win = 1, draw = 0.5, away win = 0; K = 20). Recent-form
+points are adjusted by the team's expected points from the match odds, after
+removing the bookmaker margin. This gives more credit for an away result when
+the odds made it less likely. Training rows need to be chronological; the CSV
+format has no dates, so Octopus uses file order. Append new finished matches at
+the end. Existing CSV files remain compatible, and models must be retrained to
+use these history-based features.
 
 ### Bundled team maps
 
@@ -103,7 +106,7 @@ results file, and aborts without writing if anything is off.
 ## How it works
 
 * `octopus_core` loads records (`DataLoader`), projects each one onto the five
-  existing inputs plus pre-match Elo and recent-form differences, standardises
+  existing inputs plus pre-match Elo and market-adjusted recent-form differences, standardises
   them (mean / std-dev fitted on the training set) and trains a **dlib
   `svm_multiclass_linear_trainer`**. Decision values are turned into
   probabilities with a softmax and calibrated with a scalar temperature from a

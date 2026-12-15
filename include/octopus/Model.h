@@ -10,7 +10,7 @@
   Raw team ids are labels, not quantities, so they are never fed to the linear
   model. They key Elo ratings, which update from previous outcomes.
 
-  Why a linear SVM: the feature space is small (5 dims), the dataset is modest,
+  Why a linear SVM: the feature space is small (7 dims), the dataset is modest,
   and a linear multiclass SVM trains quickly, is deterministic, and produces
   per-class decision values that convert cleanly to probabilities via softmax.
 
@@ -42,6 +42,8 @@ namespace octopus
     unsigned long maxIterations = 10000;
     unsigned long numThreads = 4;
     bool verbose = false;
+    double homeAdvantage = 60.0; ///< Elo points added to the home team expectation
+    bool marketAdjustedForm = true; ///< recent points minus odds-implied expected points
   };
 
   /// A single prediction with the underlying class probabilities.
@@ -76,6 +78,7 @@ namespace octopus
     void calibrate(const std::vector<Sample> &samples);
     double temperature() const { return m_temperature; }
     void setTemperature(double value);
+    double homeAdvantage() const { return m_homeAdvantage; }
 
     /// Persist / restore. Throws std::runtime_error on I/O or format errors.
     void save(const std::string &path) const;
@@ -102,6 +105,9 @@ namespace octopus
     std::map<int, double> m_teamRatings;
     std::map<int, std::vector<double>> m_recentPoints;
     double m_temperature = 1.0;
+    double m_homeAdvantage = 60.0;
+    bool m_marketAdjustedForm = true;
+    bool m_fractionalOdds = false;
     bool m_trained = false;
   };
 
@@ -121,10 +127,27 @@ namespace octopus
     std::size_t total = 0;
     std::size_t modelCorrect = 0;
     std::size_t marketCorrect = 0;
+    std::size_t actualDraws = 0;
+    std::size_t modelDrawPicks = 0;
+    std::size_t modelCorrectDraws = 0;
+    std::size_t marketDrawPicks = 0;
+    std::size_t marketCorrectDraws = 0;
     double modelLogLoss = 0.0;
     double marketLogLoss = 0.0;
     double modelBrier = 0.0;
     double marketBrier = 0.0;
+    double modelDrawRecall() const
+    {
+      return actualDraws ? (double)modelCorrectDraws / actualDraws : 0.0;
+    }
+    double modelDrawPrecision() const
+    {
+      return modelDrawPicks ? (double)modelCorrectDraws / modelDrawPicks : 0.0;
+    }
+    double marketDrawRecall() const
+    {
+      return actualDraws ? (double)marketCorrectDraws / actualDraws : 0.0;
+    }
   };
 
   /// Score a model over a labelled set.

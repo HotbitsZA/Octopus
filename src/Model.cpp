@@ -15,9 +15,9 @@ namespace octopus
 {
   namespace
   {
-    // Version 4 adds rolling form and probability calibration state.
+    // Version 5 adds venue-aware Elo and odds-adjusted form state.
     constexpr uint32_t kMagic = 0x4F435450u; // "OCTP"
-    constexpr uint32_t kVersion = 4u;
+    constexpr uint32_t kVersion = 5u;
 
     // Below this standard deviation a feature is treated as constant and left
     // unscaled, which avoids dividing by ~0.
@@ -36,11 +36,12 @@ namespace octopus
     {
       return 1.0 / (1.0 + std::pow(10.0, -difference / 400.0));
     }
-    double recentForm(const std::map<int, std::vector<double>> &form, int team)
+    double recentForm(const std::map<int, std::vector<double>> &form, int team,
+                      double prior = 1.5)
     {
       const auto it = form.find(team);
       if (it == form.end() || it->second.empty())
-        return 1.5;
+        return prior;
       double points = 0.0;
       for (double value : it->second)
         points += value;
@@ -52,6 +53,28 @@ namespace octopus
       if (history.size() == kFormWindow)
         history.erase(history.begin());
       history.push_back(points);
+    }
+    bool usesFractionalOdds(const std::vector<Sample> &samples)
+    {
+      for (const auto &sample : samples)
+        if (sample.features[kHomeOdds] < 1.0 || sample.features[kDrawOdds] < 1.0 ||
+            sample.features[kAwayOdds] < 1.0)
+          return true;
+      return false;
+    }
+    double expectedMarketPoints(const FeatureVector &features, bool homeTeam, bool fractionalOdds)
+    {
+      const double homeDecimal = fractionalOdds ? features[kHomeOdds] + 1.0 : features[kHomeOdds];
+      const double drawDecimal = fractionalOdds ? features[kDrawOdds] + 1.0 : features[kDrawOdds];
+      const double awayDecimal = fractionalOdds ? features[kAwayOdds] + 1.0 : features[kAwayOdds];
+      if (!(homeDecimal > 1.0) || !(drawDecimal > 1.0) || !(awayDecimal > 1.0))
+        return 1.5;
+      const double home = 1.0 / homeDecimal;
+      const double draw = 1.0 / drawDecimal;
+      const double away = 1.0 / awayDecimal;
+      const double total = home + draw + away;
+      return homeTeam ? 3.0 * home / total + draw / total
+                      : 3.0 * away / total + draw / total;
     }
   } // namespace
 
@@ -72,19 +95,31 @@ namespace octopus
       const int home = teamKey(s.features[kHomeTeam]);
       const int away = teamKey(s.features[kAwayTeam]);
       x[kBaseModelFeatureCount] = rating(ratings, home) - rating(ratings, away);
-      x[kBaseModelFeatureCount + 1] = recentForm(form, home) - recentForm(form, away);
+      const double prior = m_marketAdjustedForm ? 0.0 : 1.5;
+      x[kBaseModelFeatureCount + 1] = recentForm(form, home, prior) - recentForm(form, away, prior);
       inputs.push_back(x);
       const double actual = (s.result == (uint8_t)Outcome::Home) ? 1.0 :
                             (s.result == (uint8_t)Outcome::Away) ? 0.0 : 0.5;
-      const double change = kEloK * (actual - expectedScore(x[kBaseModelFeatureCount]));
+      const double change = kEloK *
+          (actual - expectedScore(x[kBaseModelFeatureCount] + m_homeAdvantage));
       ratings[home] = rating(ratings, home) + change;
       ratings[away] = rating(ratings, away) - change;
       const double homePoints = s.result == (uint8_t)Outcome::Home ? 3.0 :
                                 s.result == (uint8_t)Outcome::Draw ? 1.0 : 0.0;
       const double awayPoints = s.result == (uint8_t)Outcome::Away ? 3.0 :
                                 s.result == (uint8_t)Outcome::Draw ? 1.0 : 0.0;
-      addFormResult(form, home, homePoints);
-      addFormResult(form, away, awayPoints);
+      if (m_marketAdjustedForm)
+      {
+        addFormResult(form, home,
+                      homePoints - expectedMarketPoints(s.features, true, m_fractionalOdds));
+        addFormResult(form, away,
+                      awayPoints - expectedMarketPoints(s.features, false, m_fractionalOdds));
+      }
+      else
+      {
+        addFormResult(form, home, homePoints);
+        addFormResult(form, away, awayPoints);
+      }
     }
 
     for (std::size_t j = 0; j < kModelFeatureCount; ++j)
@@ -113,10 +148,11 @@ namespace octopus
 
   Model::sample_type Model::toSample(const FeatureVector &features) const
   {
+    const double formPrior = m_marketAdjustedForm ? 0.0 : 1.5;
     return toSample(features, rating(m_teamRatings, teamKey(features[kHomeTeam])) -
                                   rating(m_teamRatings, teamKey(features[kAwayTeam])),
-                    recentForm(m_recentPoints, teamKey(features[kHomeTeam])) -
-                        recentForm(m_recentPoints, teamKey(features[kAwayTeam])));
+                    recentForm(m_recentPoints, teamKey(features[kHomeTeam]), formPrior) -
+                        recentForm(m_recentPoints, teamKey(features[kAwayTeam]), formPrior));
   }
 
   Model::sample_type Model::toSample(const FeatureVector &features, double eloDifference,
@@ -141,12 +177,17 @@ namespace octopus
   {
     if (samples.size() < 2)
       throw std::runtime_error("Model::train: need at least two samples");
+    if (!std::isfinite(params.homeAdvantage))
+      throw std::runtime_error("Model::train: home advantage must be finite");
 
     std::vector<sample_type> xs;
     std::vector<unsigned long> ys;
     xs.reserve(samples.size());
     ys.reserve(samples.size());
 
+    m_homeAdvantage = params.homeAdvantage;
+    m_marketAdjustedForm = params.marketAdjustedForm;
+    m_fractionalOdds = usesFractionalOdds(samples);
     fitNormalizer(samples);
 
     // Keep each match's pre-result rating difference for its training input.
@@ -160,7 +201,9 @@ namespace octopus
       const int home = teamKey(s.features[kHomeTeam]);
       const int away = teamKey(s.features[kAwayTeam]);
       const double gap = rating(m_teamRatings, home) - rating(m_teamRatings, away);
-      const double formGap = recentForm(m_recentPoints, home) - recentForm(m_recentPoints, away);
+      const double formPrior = m_marketAdjustedForm ? 0.0 : 1.5;
+      const double formGap = recentForm(m_recentPoints, home, formPrior) -
+                             recentForm(m_recentPoints, away, formPrior);
       preMatchDiffs.emplace_back(gap, formGap);
       observe(s.features, s.result);
     }
@@ -271,15 +314,25 @@ namespace octopus
     const double gap = rating(m_teamRatings, home) - rating(m_teamRatings, away);
     const double actual = result == (uint8_t)Outcome::Home ? 1.0 :
                          result == (uint8_t)Outcome::Away ? 0.0 : 0.5;
-    const double change = kEloK * (actual - expectedScore(gap));
+    const double change = kEloK * (actual - expectedScore(gap + m_homeAdvantage));
     m_teamRatings[home] = rating(m_teamRatings, home) + change;
     m_teamRatings[away] = rating(m_teamRatings, away) - change;
     const double homePoints = result == (uint8_t)Outcome::Home ? 3.0 :
                               result == (uint8_t)Outcome::Draw ? 1.0 : 0.0;
     const double awayPoints = result == (uint8_t)Outcome::Away ? 3.0 :
                               result == (uint8_t)Outcome::Draw ? 1.0 : 0.0;
-    addFormResult(m_recentPoints, home, homePoints);
-    addFormResult(m_recentPoints, away, awayPoints);
+    if (m_marketAdjustedForm)
+    {
+      addFormResult(m_recentPoints, home,
+                    homePoints - expectedMarketPoints(features, true, m_fractionalOdds));
+      addFormResult(m_recentPoints, away,
+                    awayPoints - expectedMarketPoints(features, false, m_fractionalOdds));
+    }
+    else
+    {
+      addFormResult(m_recentPoints, home, homePoints);
+      addFormResult(m_recentPoints, away, awayPoints);
+    }
   }
 
   void Model::calibrate(const std::vector<Sample> &samples)
@@ -339,7 +392,8 @@ namespace octopus
     try
     {
       dlib::serialize(out) << kMagic << kVersion << m_mean << m_invStd << m_teamRatings
-                           << m_recentPoints << m_temperature << m_df;
+                           << m_recentPoints << m_temperature << m_homeAdvantage
+                           << m_marketAdjustedForm << m_fractionalOdds << m_df;
     }
     catch (const std::exception &ex)
     {
@@ -360,7 +414,8 @@ namespace octopus
     {
       dlib::deserialize(in) >> magic >> version >> model.m_mean >> model.m_invStd
                             >> model.m_teamRatings >> model.m_recentPoints
-                            >> model.m_temperature >> model.m_df;
+                            >> model.m_temperature >> model.m_homeAdvantage
+                            >> model.m_marketAdjustedForm >> model.m_fractionalOdds >> model.m_df;
     }
     catch (const std::exception &ex)
     {
@@ -372,7 +427,7 @@ namespace octopus
     if (version != kVersion)
       throw std::runtime_error("Model::load: '" + path + "' has unsupported version " +
                                std::to_string(version) + " (expected " + std::to_string(kVersion) +
-                               "); retrain it: older models do not contain Elo, recent-form, and calibration state");
+                               "); retrain it: older models do not contain venue-aware Elo and odds-adjusted form state");
     if (model.m_mean.size() != (long)kModelFeatureCount ||
         model.m_invStd.size() != (long)kModelFeatureCount)
       throw std::runtime_error("Model::load: '" + path + "' has " +
@@ -435,6 +490,18 @@ namespace octopus
         ++metrics.modelCorrect;
       if (marketPick == sample.result)
         ++metrics.marketCorrect;
+      if (sample.result == (uint8_t)Outcome::Draw)
+      {
+        ++metrics.actualDraws;
+        if (forecast.result == (uint8_t)Outcome::Draw)
+          ++metrics.modelCorrectDraws;
+        if (marketPick == (uint8_t)Outcome::Draw)
+          ++metrics.marketCorrectDraws;
+      }
+      if (forecast.result == (uint8_t)Outcome::Draw)
+        ++metrics.modelDrawPicks;
+      if (marketPick == (uint8_t)Outcome::Draw)
+        ++metrics.marketDrawPicks;
       metrics.modelLogLoss -= std::log(std::max(forecast.probs[sample.result], 1e-12));
       metrics.marketLogLoss -= std::log(std::max(market[sample.result], 1e-12));
       model.observe(sample.features, sample.result);
