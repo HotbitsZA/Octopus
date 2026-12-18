@@ -176,11 +176,52 @@ python3 tools/generate_sample_data.py
 # Add --teams to label the table with home/away names
 ./build/octopus predict --model octopus.model --fixtures data/sample_predict.csv \
                         --teams data/teams_sample.csv
+
+# Write value/upset/backtest/team-accuracy reports for a league
+./build/octopus report --league EPL
+# -> data/EPL_report.csv and data/EPL_report.json
 ```
 
 Run `./build/octopus help` for all options. Useful training knobs: `--c`,
 `--epsilon`, `--max-iter`, `--threads`, `--holdout`, `--seed`. Use `octopus tune`
 (see below) to pick `--c` and `--epsilon` from the data instead of guessing.
+
+## Derived reports
+
+`octopus report` turns the saved model, the pending fixtures and the finished
+matches into one CSV and one JSON report per league. It contains:
+
+* **Prediction value** — margin-adjusted market probabilities, model
+  probabilities, edge and expected value for each outcome of every pending
+  fixture.
+* **Value picks** — positive-EV picks across all `1`/`2`/`3` outcomes, ranked
+  by `probability × decimal odds − 1`. Fractional prices are converted with
+  `decimal = odds + 1`.
+* **Upset watchlist** — pending fixtures where the model's top call differs
+  from the bookmaker favourite, filtered by `--upset-min-prob` (default 0.30)
+  and `--upset-min-gap` (default 0.10) and ranked by model probability.
+* **Actual vs market** — a strictly chronological fit/calibration/holdout
+  comparison of model and market accuracy, log loss, Brier score and draw
+  recall, plus the model's confusion matrix.
+* **Team prediction accuracy** — both teams are credited in every evaluated
+  match; a match counts as correct when the model's `1`/`2`/`3` call matched
+  the actual win, draw or loss. Rows are sorted by descending percentage, with
+  correct count, matches played and name as tie-breakers.
+
+```sh
+./build/octopus report --league LaLiga
+./build/octopus report --league LaLiga --json   # also print the JSON to stdout
+
+# Explicit files instead of --league
+./build/octopus report --model data/EPL.model \
+                       --data data/EPL_train.csv \
+                       --fixtures data/EPL_predict.csv \
+                       --teams data/EPL_teams.csv \
+                       --out-prefix /tmp/epl_report
+```
+
+The same report is available in OctopusUI through the Reports tab and the
+`POST|GET /api/leagues/{league}/report` endpoints.
 
 ## Tuning hyper-parameters
 

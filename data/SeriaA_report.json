@@ -1,0 +1,56 @@
+{
+  "league": "SeriaA",
+  "temperature": 0.375,
+  "actual_vs_market": {
+    "samples": 319,
+    "model_correct": 166,
+    "market_correct": 170,
+    "model_accuracy": 0.520376,
+    "market_accuracy": 0.532915,
+    "model_log_loss": 0.993942,
+    "model_brier": 0.59219,
+    "market_log_loss": 0.986832,
+    "market_brier": 0.587271,
+    "model_draw_recall": 0,
+    "market_draw_recall": 0,
+    "confusion": [
+      [97, 1, 44],
+      [42, 0, 41],
+      [25, 0, 69]
+    ]
+  },
+  "fixtures": [
+  ],
+  "value_picks": [
+  ],
+  "upsets": [
+  ],
+  "team_accuracy": [
+    {"rank": 1, "team_id": 5, "team": "CAGLIARI", "matches": 14, "correct": 10, "accuracy": 0.714286},
+    {"rank": 2, "team_id": 8, "team": "INTER_MILAN", "matches": 32, "correct": 21, "accuracy": 0.65625},
+    {"rank": 3, "team_id": 27, "team": "COMO", "matches": 25, "correct": 16, "accuracy": 0.64},
+    {"rank": 4, "team_id": 1, "team": "AC_MILAN", "matches": 32, "correct": 20, "accuracy": 0.625},
+    {"rank": 5, "team_id": 10, "team": "LAZIO", "matches": 32, "correct": 19, "accuracy": 0.59375},
+    {"rank": 6, "team_id": 18, "team": "TORINO", "matches": 32, "correct": 19, "accuracy": 0.59375},
+    {"rank": 7, "team_id": 11, "team": "LECCE", "matches": 31, "correct": 18, "accuracy": 0.580645},
+    {"rank": 8, "team_id": 13, "team": "PARMA", "matches": 7, "correct": 4, "accuracy": 0.571429},
+    {"rank": 9, "team_id": 2, "team": "ATALANTA", "matches": 32, "correct": 18, "accuracy": 0.5625},
+    {"rank": 10, "team_id": 9, "team": "JUVENTUS", "matches": 32, "correct": 18, "accuracy": 0.5625},
+    {"rank": 11, "team_id": 24, "team": "VENEZIA", "matches": 32, "correct": 18, "accuracy": 0.5625},
+    {"rank": 12, "team_id": 15, "team": "SAMPDORIA", "matches": 18, "correct": 10, "accuracy": 0.555556},
+    {"rank": 13, "team_id": 14, "team": "ROMA", "matches": 32, "correct": 17, "accuracy": 0.53125},
+    {"rank": 14, "team_id": 6, "team": "FIORENTINA", "matches": 32, "correct": 16, "accuracy": 0.5},
+    {"rank": 15, "team_id": 19, "team": "UDINESE", "matches": 33, "correct": 16, "accuracy": 0.484848},
+    {"rank": 16, "team_id": 12, "team": "NAPOLI", "matches": 32, "correct": 15, "accuracy": 0.46875},
+    {"rank": 17, "team_id": 16, "team": "SASSUOLO", "matches": 32, "correct": 15, "accuracy": 0.46875},
+    {"rank": 18, "team_id": 7, "team": "GENOA", "matches": 13, "correct": 6, "accuracy": 0.461538},
+    {"rank": 19, "team_id": 25, "team": "MONZA", "matches": 31, "correct": 14, "accuracy": 0.451613},
+    {"rank": 20, "team_id": 23, "team": "SPEZIA", "matches": 18, "correct": 8, "accuracy": 0.444444},
+    {"rank": 21, "team_id": 26, "team": "FROSINONE", "matches": 7, "correct": 3, "accuracy": 0.428571},
+    {"rank": 22, "team_id": 20, "team": "VERONA", "matches": 26, "correct": 11, "accuracy": 0.423077},
+    {"rank": 23, "team_id": 3, "team": "BOLOGNA", "matches": 32, "correct": 11, "accuracy": 0.34375},
+    {"rank": 24, "team_id": 29, "team": "29", "matches": 6, "correct": 2, "accuracy": 0.333333},
+    {"rank": 25, "team_id": 28, "team": "28", "matches": 25, "correct": 7, "accuracy": 0.28}
+  ]
+}
+

@@ -583,6 +583,14 @@ button.save-odds {
   background: var(--accent);
 }
 
+td.positive {
+  color: var(--home);
+}
+
+td.negative {
+  color: var(--away);
+}
+
 /* ------------------------------------------------------------ misc */
 .empty-state {
   background: var(--bg-card);

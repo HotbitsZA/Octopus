@@ -1,0 +1,45 @@
+# report for Ligue1, temperature 0.217500
+# actual vs market
+samples,model_correct,market_correct,model_accuracy,market_accuracy,model_log_loss,market_log_loss,model_brier,market_brier,model_draw_recall,market_draw_recall
+243,123,125,0.506173,0.514403,1.055084,1.013394,0.629080,0.608821,0.000000,0.000000
+
+# model confusion, rows actual 1/2/3, columns predicted 1/2/3
+actual,predicted_1,predicted_2,predicted_3
+1,82,0,25
+2,34,0,25
+3,36,0,41
+
+# prediction value
+fixture,home,away,model_pick,market_favourite,model_home,model_draw,model_away,market_home,market_draw,market_away,edge_home,edge_draw,edge_away,ev_home,ev_draw,ev_away
+
+# value picks, descending by expected value
+rank,fixture,home,away,outcome,probability,decimal_odds,expected_value
+
+# upset watchlist, model vs market favourite
+rank,fixture,home,away,market_favourite,model_pick,market_probability,model_probability,probability_gap,decimal_odds,expected_value
+
+# team prediction accuracy, descending (both teams credited per evaluated match)
+rank,team_id,team,matches,correct,accuracy
+1,12,ANGERS,19,14,0.736842
+2,6,PSG,25,17,0.680000
+3,15,LENS,25,16,0.640000
+4,7,STRASBOURG,25,15,0.600000
+5,10,MONACO,24,14,0.583333
+6,22,TROYES,19,11,0.578947
+7,16,MARSEILLE,26,15,0.576923
+8,21,LE_HAVRE,26,14,0.538462
+9,19,LYON,26,14,0.538462
+10,24,AUXERRE,19,10,0.526316
+11,23,LE_MANS,19,10,0.526316
+12,8,RENNES,26,13,0.500000
+13,2,NANTES,19,9,0.473684
+14,26,PARIS_FC,13,6,0.461538
+15,5,REIMS,20,9,0.450000
+16,14,METZ,7,3,0.428571
+17,20,MONTPELLIER,20,8,0.400000
+18,13,BREST,26,10,0.384615
+19,18,LORIENT,26,10,0.384615
+20,25,TOULOUSE,26,10,0.384615
+21,3,NICE,24,9,0.375000
+22,17,LILLE,26,9,0.346154
+

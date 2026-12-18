@@ -1,0 +1,55 @@
+{
+  "league": "LaLiga",
+  "temperature": 0.4625,
+  "actual_vs_market": {
+    "samples": 311,
+    "model_correct": 170,
+    "market_correct": 173,
+    "model_accuracy": 0.546624,
+    "market_accuracy": 0.55627,
+    "model_log_loss": 0.974674,
+    "model_brier": 0.579158,
+    "market_log_loss": 0.968448,
+    "market_brier": 0.573782,
+    "model_draw_recall": 0,
+    "market_draw_recall": 0.0136986,
+    "confusion": [
+      [117, 0, 29],
+      [47, 0, 26],
+      [38, 1, 53]
+    ]
+  },
+  "fixtures": [
+  ],
+  "value_picks": [
+  ],
+  "upsets": [
+  ],
+  "team_accuracy": [
+    {"rank": 1, "team_id": 3, "team": "ATLETICO_MADRID", "matches": 31, "correct": 23, "accuracy": 0.741935},
+    {"rank": 2, "team_id": 4, "team": "BARCELONA", "matches": 32, "correct": 23, "accuracy": 0.71875},
+    {"rank": 3, "team_id": 27, "team": "DEPORTIVO_LA_CORUNA", "matches": 13, "correct": 9, "accuracy": 0.692308},
+    {"rank": 4, "team_id": 15, "team": "REAL_MADRID", "matches": 32, "correct": 20, "accuracy": 0.625},
+    {"rank": 5, "team_id": 16, "team": "REAL_SOCIEDAD", "matches": 32, "correct": 20, "accuracy": 0.625},
+    {"rank": 6, "team_id": 9, "team": "GRANADA", "matches": 8, "correct": 5, "accuracy": 0.625},
+    {"rank": 7, "team_id": 23, "team": "ELCHE", "matches": 23, "correct": 14, "accuracy": 0.608696},
+    {"rank": 8, "team_id": 7, "team": "ESPANYOL", "matches": 23, "correct": 14, "accuracy": 0.608696},
+    {"rank": 9, "team_id": 13, "team": "OSASUNA", "matches": 31, "correct": 18, "accuracy": 0.580645},
+    {"rank": 10, "team_id": 20, "team": "VILLAREAL", "matches": 31, "correct": 18, "accuracy": 0.580645},
+    {"rank": 11, "team_id": 17, "team": "REAL_VALLADOLID", "matches": 18, "correct": 10, "accuracy": 0.555556},
+    {"rank": 12, "team_id": 1, "team": "ATHLETIC_BILBAO", "matches": 30, "correct": 16, "accuracy": 0.533333},
+    {"rank": 13, "team_id": 26, "team": "RAYO_VALLECANO", "matches": 32, "correct": 17, "accuracy": 0.53125},
+    {"rank": 14, "team_id": 8, "team": "GETAFE", "matches": 31, "correct": 16, "accuracy": 0.516129},
+    {"rank": 15, "team_id": 25, "team": "RACING_SANTANDER", "matches": 32, "correct": 16, "accuracy": 0.5},
+    {"rank": 16, "team_id": 5, "team": "CELTA_VIGO", "matches": 30, "correct": 15, "accuracy": 0.5},
+    {"rank": 17, "team_id": 11, "team": "LEVANTE", "matches": 6, "correct": 3, "accuracy": 0.5},
+    {"rank": 18, "team_id": 19, "team": "VALENCIA", "matches": 32, "correct": 15, "accuracy": 0.46875},
+    {"rank": 19, "team_id": 18, "team": "SEVILLA", "matches": 30, "correct": 14, "accuracy": 0.466667},
+    {"rank": 20, "team_id": 24, "team": "MALAGA", "matches": 31, "correct": 14, "accuracy": 0.451613},
+    {"rank": 21, "team_id": 14, "team": "REAL_BETIS", "matches": 31, "correct": 14, "accuracy": 0.451613},
+    {"rank": 22, "team_id": 22, "team": "CADIZ", "matches": 25, "correct": 11, "accuracy": 0.44},
+    {"rank": 23, "team_id": 12, "team": "MALLORCA", "matches": 26, "correct": 11, "accuracy": 0.423077},
+    {"rank": 24, "team_id": 2, "team": "DERPORTIVO_ALAVES", "matches": 12, "correct": 4, "accuracy": 0.333333}
+  ]
+}
+

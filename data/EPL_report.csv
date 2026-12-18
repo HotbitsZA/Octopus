@@ -1,0 +1,49 @@
+# report for EPL, temperature 0.340000
+# actual vs market
+samples,model_correct,market_correct,model_accuracy,market_accuracy,model_log_loss,market_log_loss,model_brier,market_brier,model_draw_recall,market_draw_recall
+300,158,166,0.526667,0.553333,0.978465,0.965786,0.581279,0.572305,0.000000,0.000000
+
+# model confusion, rows actual 1/2/3, columns predicted 1/2/3
+actual,predicted_1,predicted_2,predicted_3
+1,102,0,35
+2,35,0,36
+3,36,0,56
+
+# prediction value
+fixture,home,away,model_pick,market_favourite,model_home,model_draw,model_away,market_home,market_draw,market_away,edge_home,edge_draw,edge_away,ev_home,ev_draw,ev_away
+
+# value picks, descending by expected value
+rank,fixture,home,away,outcome,probability,decimal_odds,expected_value
+
+# upset watchlist, model vs market favourite
+rank,fixture,home,away,market_favourite,model_pick,market_probability,model_probability,probability_gap,decimal_odds,expected_value
+
+# team prediction accuracy, descending (both teams credited per evaluated match)
+rank,team_id,team,matches,correct,accuracy
+1,15,SHEFFIELD_UNITED,7,6,0.857143
+2,5,BURNELY,6,5,0.833333
+3,26,COVENTRY_CITY,11,8,0.727273
+4,13,NEWCASTLE_UNITED,30,21,0.700000
+5,11,MANCHESTER_CITY,30,20,0.666667
+6,19,WEST_HAM_UNITED,24,16,0.666667
+7,12,MANCHESTER_UNITED,29,19,0.655172
+8,10,LIVERPOOL,31,19,0.612903
+9,1,ARSENAL,30,18,0.600000
+10,9,LEICESTER_CITY,17,10,0.588235
+11,23,FULHAM,30,17,0.566667
+12,16,SOUTHAMPTON,16,9,0.562500
+13,21,LEEDS_UNITED,24,13,0.541667
+14,2,ASTON_VILLA,31,16,0.516129
+15,4,BOURNEMOUTH,31,16,0.516129
+16,7,CRYSTAL_PALACE,30,15,0.500000
+17,27,IPSWICH_TOWN,6,3,0.500000
+18,25,NOTTINGHAM_FOREST,31,15,0.483871
+19,3,BRIGHTON_HOVE_ALBION,29,14,0.482759
+20,20,WOLVERHAMPTON_WANDERERS,23,10,0.434783
+21,29,BRENTFORD,7,3,0.428571
+22,17,TOTTENHAM_HOTSPUR,31,13,0.419355
+23,8,EVERTON,30,11,0.366667
+24,6,CHELSEA,29,9,0.310345
+25,24,SUNDERLAND,30,9,0.300000
+26,28,HULL_CITY,7,1,0.142857
+

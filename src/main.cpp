@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -30,6 +31,7 @@
 #include "octopus/Log.h"
 #include "octopus/Model.h"
 #include "octopus/Predictor.h"
+#include "octopus/Report.h"
 #include "octopus/StringUtil.h"
 #include "octopus/TeamMap.h"
 #include "octopus/Tuner.h"
@@ -37,6 +39,8 @@
 
 namespace
 {
+  namespace fs = std::filesystem;
+
   constexpr const char *kVersion = "0.1.0";
 
   struct Options
@@ -132,6 +136,7 @@ namespace
                                            "  octopus tune     --data FILE [--model FILE] [options]\n"
                                            "  octopus predict  --model FILE --fixtures FILE [options]\n"
                                            "  octopus evaluate --model FILE --data FILE [options]\n"
+                                           "  octopus report   --league NAME [--data-dir DIR] [options]\n"
                                            "  octopus add      (--league NAME | --teams FILE) [options]\n"
                                            "  octopus help | version\n"
                                            "\n"
@@ -168,6 +173,20 @@ namespace
                                            "  --hedge X        emit a 2-way hedge when top-two gap <= X (e.g. 0.1)\n"
                                            "  --json           emit JSON instead of a table\n"
                                            "  --out FILE       write output to FILE instead of stdout\n"
+                                           "\n"
+                                           "REPORT OPTIONS:\n"
+                                           "  --league NAME    shortcut: use <data-dir>/<NAME>_teams.csv, _train.csv, _predict.csv, .model\n"
+                                           "  --data-dir DIR   where the league files live (default: data)\n"
+                                           "  --model FILE     trained model (required without --league)\n"
+                                           "  --data FILE      chronological training CSV (required without --league)\n"
+                                           "  --fixtures FILE  pending fixtures (required without --league)\n"
+                                           "  --teams FILE     team name<->id map for labels\n"
+                                           "  --out-prefix PFX report file prefix (default: <data-dir>/<league>)\n"
+                                           "  --picks N        max value picks (default: 3)\n"
+                                           "  --max-upsets N   max upset flags (default: 10)\n"
+                                           "  --upset-min-prob X  min model probability for an upset (default: 0.30)\n"
+                                           "  --upset-min-gap X   min model-market probability gap (default: 0.10)\n"
+                                           "  --json           emit the JSON report to stdout as well\n"
                                            "\n"
                                            "ADD OPTIONS (author fixtures with team names):\n"
                                            "  --league NAME    shortcut: use <data-dir>/<NAME>_teams.csv, _train.csv, _predict.csv\n"
@@ -215,7 +234,7 @@ namespace
     return classes >= 2;
   }
 
-  bool samplesUseFractionalOdds(const std::vector<octopus::Sample> &samples)
+  bool usesFractionalOdds(const std::vector<octopus::Sample> &samples)
   {
     for (const auto &sample : samples)
       if (sample.features[octopus::kHomeOdds] < 1.0 ||
@@ -296,7 +315,7 @@ namespace
       validationModel.calibrate(calibrationSet);
       temperature = validationModel.temperature();
       const auto metrics = octopus::evaluateForecasts(
-          validationModel, testSet, samplesUseFractionalOdds(samples));
+          validationModel, testSet, usesFractionalOdds(samples));
       octopus::TrainParams previousParams = params;
       previousParams.homeAdvantage = 0.0;
       previousParams.marketAdjustedForm = false;
@@ -304,7 +323,7 @@ namespace
       previousModel.train(fitSet, previousParams);
       previousModel.calibrate(calibrationSet);
       const auto previous = octopus::evaluateForecasts(
-          previousModel, testSet, samplesUseFractionalOdds(samples));
+          previousModel, testSet, usesFractionalOdds(samples));
       std::cout << "chronological holdout (" << metrics.total << " matches; calibrated temperature "
                 << std::fixed << std::setprecision(2) << temperature << "):\n"
                 << "  model:  accuracy " << (100.0 * metrics.modelCorrect / metrics.total)
@@ -640,7 +659,7 @@ namespace
 
     octopus::Model model = octopus::Model::load(opts.value("model"));
     const std::vector<octopus::Sample> samples = octopus::loadSamples(opts.value("data"), mapPtr);
-    const auto metrics = octopus::evaluateForecasts(model, samples, samplesUseFractionalOdds(samples));
+    const auto metrics = octopus::evaluateForecasts(model, samples, usesFractionalOdds(samples));
     if (metrics.total)
       std::cout << "chronological evaluation (" << metrics.total << " matches):\n"
                 << "  model:  accuracy " << std::fixed << std::setprecision(2)
@@ -650,6 +669,130 @@ namespace
                 << "  market: accuracy " << (100.0 * metrics.marketCorrect / metrics.total)
                 << "%, log loss " << metrics.marketLogLoss << ", Brier " << metrics.marketBrier
                 << ", draw recall " << (100.0 * metrics.marketDrawRecall()) << "%\n";
+    return 0;
+  }
+
+  int commandReport(const Options &opts)
+  {
+    const std::string dataDir = opts.value("data-dir", "data");
+    std::string league = opts.value("league");
+    std::string modelPath = opts.value("model");
+    std::string dataPath = opts.value("data");
+    std::string fixturesPath = opts.value("fixtures");
+    std::string teamsPath = opts.value("teams");
+    std::string reportPrefix = opts.value("out-prefix");
+
+    if (!league.empty())
+    {
+      octopus::League known{};
+      if (!octopus::leagueFromName(league, known))
+      {
+        octopus::log::error("report: unknown league '" + league + "'");
+        return 2;
+      }
+      league = octopus::leagueName(known);
+      const std::string stem = dataDir + "/" + league;
+      if (modelPath.empty())
+        modelPath = stem + ".model";
+      if (dataPath.empty())
+        dataPath = stem + "_train.csv";
+      if (fixturesPath.empty())
+        fixturesPath = stem + "_predict.csv";
+      if (teamsPath.empty())
+        teamsPath = stem + "_teams.csv";
+      if (reportPrefix.empty())
+        reportPrefix = stem;
+    }
+
+    if (modelPath.empty() || dataPath.empty() || fixturesPath.empty())
+    {
+      octopus::log::error("report: --league NAME or --model, --data and --fixtures are required");
+      return 2;
+    }
+    if (reportPrefix.empty())
+      reportPrefix = (fs::path(dataPath).parent_path() / "octopus_report").string();
+
+    octopus::TeamMap teamMap;
+    const octopus::TeamMap *mapPtr = nullptr;
+    if (!teamsPath.empty() && fs::exists(teamsPath))
+    {
+      teamMap = octopus::TeamMap::load(teamsPath);
+      mapPtr = &teamMap;
+    }
+
+    const octopus::Model model = octopus::Model::load(modelPath);
+    const auto training = octopus::loadSamples(dataPath, mapPtr);
+    const auto fixtures = octopus::loadFixtures(fixturesPath, mapPtr);
+
+    octopus::ReportOptions options;
+    options.league = league.empty() ? fs::path(modelPath).stem().string() : league;
+    options.training = training;
+    options.fixtures = fixtures;
+    options.teams = mapPtr;
+    options.fractionalOdds = usesFractionalOdds(training);
+    options.maxPicks = static_cast<std::size_t>(std::max(0L, opts.integer("picks", 3L)));
+    options.maxUpsets = static_cast<std::size_t>(std::max(0L, opts.integer("max-upsets", 10L)));
+    options.upsetMinProbability = opts.number("upset-min-prob", options.upsetMinProbability);
+    options.upsetMinGap = opts.number("upset-min-gap", options.upsetMinGap);
+
+    octopus::LeagueReport report;
+    const bool hasBacktest = octopus::buildReport(model, options, report);
+    const std::string csvText = octopus::reportToCsv(report);
+    const std::string jsonText = octopus::reportToJson(report);
+
+    const std::string csvPath = reportPrefix + "_report.csv";
+    const std::string jsonPath = reportPrefix + "_report.json";
+    std::error_code ec;
+    fs::create_directories(fs::path(csvPath).parent_path(), ec);
+    {
+      std::ofstream out(csvPath, std::ios::binary | std::ios::trunc);
+      if (!out)
+      {
+        octopus::log::error("report: cannot write to " + csvPath);
+        return 1;
+      }
+      out << csvText;
+    }
+    {
+      std::ofstream out(jsonPath, std::ios::binary | std::ios::trunc);
+      if (!out)
+      {
+        octopus::log::error("report: cannot write to " + jsonPath);
+        return 1;
+      }
+      out << jsonText;
+    }
+
+    if (opts.has("json"))
+    {
+      std::cout << jsonText;
+    }
+    else
+    {
+      const auto &summary = report.actualVsMarket;
+      std::cout << "report: " << options.league << "\n"
+                << "  fixtures " << report.fixtures.size()
+                << ", value picks " << report.valuePicks.size()
+                << ", upsets " << report.upsets.size() << "\n";
+      if (hasBacktest)
+      {
+        std::cout << "  actual vs market (" << summary.samples << " matches): model "
+                  << std::fixed << std::setprecision(1) << (100.0 * summary.modelAccuracy)
+                  << "%, market " << (100.0 * summary.marketAccuracy) << "%\n";
+        if (!summary.teamAccuracy.empty())
+        {
+          const auto &best = summary.teamAccuracy.front();
+          std::cout << "  most correctly predicted: " << best.team << " ("
+                    << std::setprecision(1) << (100.0 * best.accuracy) << "% of "
+                    << best.matches << " matches)\n";
+        }
+      }
+      else
+      {
+        std::cout << "  no chronological backtest: need at least 90 training rows\n";
+      }
+      std::cout << "  wrote " << csvPath << " and " << jsonPath << "\n";
+    }
     return 0;
   }
 
@@ -849,6 +992,8 @@ int main(int argc, char **argv)
       return commandPredict(opts);
     if (command == "evaluate")
       return commandEvaluate(opts);
+    if (command == "report")
+      return commandReport(opts);
     if (command == "add")
       return commandAdd(opts);
 

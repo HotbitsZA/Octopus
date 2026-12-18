@@ -282,6 +282,8 @@ namespace octopusui
     paths.predict = stem + "_predict.csv";
     paths.model = stem + ".model";
     paths.predictions = stem + "_predictions.csv";
+    paths.reportCsv = stem + "_report.csv";
+    paths.reportJson = stem + "_report.json";
 
     if (!fileExists(paths.teams))
       throw std::runtime_error("unknown league '" + league + "'");
@@ -371,6 +373,8 @@ namespace octopusui
       info.predictPath = m_dataDir + "/" + stem + "_predict.csv";
       info.modelPath = m_dataDir + "/" + stem + ".model";
       info.predictionsPath = m_dataDir + "/" + stem + "_predictions.csv";
+      info.reportCsvPath = m_dataDir + "/" + stem + "_report.csv";
+      info.reportJsonPath = m_dataDir + "/" + stem + "_report.json";
 
       info.teamCount = parseTeamFile(info.teamsPath).size();
       info.hasModel = fileExists(info.modelPath);
@@ -405,6 +409,8 @@ namespace octopusui
     info.predictPath = m_dataDir + "/" + league + "_predict.csv";
     info.modelPath = m_dataDir + "/" + league + ".model";
     info.predictionsPath = m_dataDir + "/" + league + "_predictions.csv";
+    info.reportCsvPath = m_dataDir + "/" + league + "_report.csv";
+    info.reportJsonPath = m_dataDir + "/" + league + "_report.json";
 
     if (!fileExists(info.teamsPath))
       throw std::runtime_error("unknown league '" + league + "'");
@@ -901,5 +907,53 @@ namespace octopusui
     writeLines(paths.predictions, lines);
 
     return predictions;
+  }
+
+  octopus::LeagueReport DataStore::buildReport(const std::string &league,
+                                               double upsetMinProbability,
+                                               double upsetMinGap,
+                                               std::size_t maxPicks,
+                                               std::size_t maxUpsets,
+                                               bool useModelState)
+  {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const auto paths = pathsFor(league);
+    if (!fileExists(paths.train))
+      throw std::runtime_error("no training data for '" + league + "' (" + paths.train + ")");
+    if (!fileExists(paths.model))
+      throw std::runtime_error("no model for '" + league + "' - train one first");
+
+    const auto teamMap = loadTeamMap(paths.teams);
+    const auto samples = octopus::loadSamples(paths.train, &teamMap);
+    std::vector<octopus::FeatureVector> fixtures;
+    if (fileExists(paths.predict))
+      fixtures = octopus::loadFixtures(paths.predict, &teamMap);
+
+    octopus::Model model = octopus::Model::load(paths.model);
+    if (!useModelState)
+    {
+      if (samples.size() < 2)
+        throw std::runtime_error("at least two finished matches are needed to report");
+      const double temperature = model.temperature();
+      model.train(samples);
+      model.setTemperature(temperature);
+    }
+
+    octopus::ReportOptions options;
+    options.league = league;
+    options.training = samples;
+    options.fixtures = fixtures;
+    options.teams = &teamMap;
+    options.fractionalOdds = usesFractionalOdds(paths.train, teamMap);
+    options.maxPicks = maxPicks;
+    options.maxUpsets = maxUpsets;
+    options.upsetMinProbability = upsetMinProbability;
+    options.upsetMinGap = upsetMinGap;
+
+    octopus::LeagueReport report;
+    octopus::buildReport(model, options, report);
+    writeLines(paths.reportCsv, {octopus::reportToCsv(report)});
+    writeLines(paths.reportJson, {octopus::reportToJson(report)});
+    return report;
   }
 } // namespace octopusui

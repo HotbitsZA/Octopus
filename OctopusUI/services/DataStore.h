@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "octopus/FixtureIO.h"
+#include "octopus/Report.h"
 #include "octopus/TeamMap.h"
 #include "octopus/Types.h"
 
@@ -76,6 +77,8 @@ namespace octopusui
     std::string predictPath;
     std::string modelPath;
     std::string predictionsPath;
+    std::string reportCsvPath;
+    std::string reportJsonPath;
     std::size_t teamCount = 0;
     std::size_t trainRows = 0;
     std::size_t pending = 0;
@@ -197,6 +200,17 @@ namespace octopusui
     /// to <League>_predictions.csv.
     std::vector<FixturePrediction> runPrediction(const std::string &league, double hedgeMargin);
 
+    /// Build derived reports (value, upsets, chronological validation and
+    /// team accuracy) and write <League>_report.csv/.json. When `useModelState`
+    /// is true the saved model's ratings/form are used for pending fixtures;
+    /// otherwise the model is retrained on all finished rows first.
+    octopus::LeagueReport buildReport(const std::string &league,
+                                      double upsetMinProbability = 0.30,
+                                      double upsetMinGap = 0.10,
+                                      std::size_t maxPicks = 3,
+                                      std::size_t maxUpsets = 10,
+                                      bool useModelState = true);
+
   private:
     struct LeaguePaths
     {
@@ -205,6 +219,8 @@ namespace octopusui
       std::string predict;
       std::string model;
       std::string predictions;
+      std::string reportCsv;
+      std::string reportJson;
     };
 
     struct PendingFile
